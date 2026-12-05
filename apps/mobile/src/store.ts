@@ -24,6 +24,13 @@ export interface Settings {
   paydayDay: number | null;
   warnings: { runout: boolean; pace: boolean; jump: boolean; daily: boolean };
   onboarded: boolean;
+  /** The user closed the "set balance & payday" hint on Today. */
+  budgetHintHidden: boolean;
+  /**
+   * Who is signed in on this phone. Screens only for now: there is no account server yet, so this is
+   * just the name and email entered at sign-up/login (never a password). null = signed out.
+   */
+  account: { name: string; email: string } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -31,6 +38,8 @@ export const DEFAULT_SETTINGS: Settings = {
   paydayDay: null,
   warnings: { runout: true, pace: true, jump: true, daily: false },
   onboarded: false,
+  budgetHintHidden: false,
+  account: null,
 };
 
 const MAX_UNPARSED = 200;

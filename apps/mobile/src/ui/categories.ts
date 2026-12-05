@@ -1,49 +1,44 @@
 import type { Category } from '@smart-expense/engine';
 
-/** Stroke icon paths (24×24 viewBox) and colours per category, as in the approved mockup. */
-export const ICONS = {
-  food: 'M6 3v7a2 2 0 002 2h0a2 2 0 002-2V3M8 12v9M16 3c-1.7 1.5-2.5 3.7-2.5 6.5V13H16v8',
-  clothing: 'M8 3l-5 4 3 4 2-1v11h8V10l2 1 3-4-5-4c-.5 1.7-2 3-4 3s-3.5-1.3-4-3z',
-  groceries: 'M3 4h2l2.4 11h10.8L20 8H6.2M9 20h.01M17 20h.01',
-  transport: 'M5 16h14M6 16v3M18 16v3M5 16l1.6-5.4A2 2 0 018.5 9h7a2 2 0 011.9 1.6L19 16M8 13h.01M16 13h.01',
-  bills: 'M13 2L4 14h7l-1 8 9-12h-7z',
-  fuel: 'M4 21V5a2 2 0 012-2h6a2 2 0 012 2v16M3 21h12M14 10h2a2 2 0 012 2v4a1.5 1.5 0 003 0V8l-3-3M7 8h4',
-  mobile: 'M8 2h8a1 1 0 011 1v18a1 1 0 01-1 1H8a1 1 0 01-1-1V3a1 1 0 011-1zM11 18h2',
-  income: 'M12 4v14M6 12l6 6 6-6',
-  transfer: 'M4 8h15l-3-3M20 16H5l3 3',
-  other: 'M5 12h.01M12 12h.01M19 12h.01',
-  health: 'M12 21s-7-4.4-9.3-9A5 5 0 0112 6a5 5 0 019.3 6c-2.3 4.6-9.3 9-9.3 9z',
-  education: 'M2 9l10-5 10 5-10 5zM6 11v5c3 2 9 2 12 0v-5',
-  entertainment: 'M5 3l14 9-14 9z',
-  rent: 'M3 11l9-7 9 7M5 10v10h14V10',
-  cash: 'M3 7h18v10H3zM12 12h.01M7 12h.01M17 12h.01',
-  shopping: 'M6 7h12l-1 13H7zM9 7a3 3 0 016 0',
-} as const;
+import { CATEGORY_GLYPHS as G } from './categoryGlyphs';
+
+/**
+ * A category's icon. Spending categories use the supplied filled glyphs (categoryGlyphs.ts);
+ * Income and Transfers, which the set doesn't cover, keep a 24×24 stroke arrow.
+ */
+export interface CategoryIcon { d: string; box: string; filled: boolean }
+
+const filled = (g: { d: string; box: string }): CategoryIcon => ({ d: g.d, box: g.box, filled: true });
+const stroke = (d: string): CategoryIcon => ({ d, box: '0 0 24 24', filled: false });
 
 export interface CategoryStyle {
+  /** The one display name used on every screen (the stored category keeps its full name). */
   short: string;
-  icon: string;
+  icon: CategoryIcon;
+  /** Glyph colour and tile colour, both from the supplied icon set. */
   fg: string;
   bg: string;
 }
 
+const from = (short: string, g: (typeof G)[keyof typeof G]): CategoryStyle => ({ short, icon: filled(g), fg: g.fill, bg: g.tile });
+
 export const CATEGORY_STYLE: Record<Category, CategoryStyle> = {
-  'Food & Dining': { short: 'Food', icon: ICONS.food, fg: '#C2410C', bg: '#FFEDD5' },
-  'Groceries': { short: 'Groceries', icon: ICONS.groceries, fg: '#15803D', bg: '#DCFCE7' },
-  'Clothing': { short: 'Clothing', icon: ICONS.clothing, fg: '#BE185D', bg: '#FCE7F3' },
-  'Transport': { short: 'Transport', icon: ICONS.transport, fg: '#1D4ED8', bg: '#DBEAFE' },
-  'Fuel': { short: 'Fuel', icon: ICONS.fuel, fg: '#6D28D9', bg: '#EDE9FE' },
-  'Bills & Utilities': { short: 'Bills', icon: ICONS.bills, fg: '#A16207', bg: '#FEF3C7' },
-  'Mobile & Internet': { short: 'Mobile', icon: ICONS.mobile, fg: '#0E7490', bg: '#CFFAFE' },
-  'Shopping': { short: 'Shopping', icon: ICONS.shopping, fg: '#9D174D', bg: '#FDF2F8' },
-  'Health': { short: 'Health', icon: ICONS.health, fg: '#B91C1C', bg: '#FEE2E2' },
-  'Education': { short: 'Education', icon: ICONS.education, fg: '#3730A3', bg: '#E0E7FF' },
-  'Entertainment': { short: 'Fun', icon: ICONS.entertainment, fg: '#7E22CE', bg: '#F3E8FF' },
-  'Rent': { short: 'Rent', icon: ICONS.rent, fg: '#92400E', bg: '#FEF3C7' },
-  'Transfers': { short: 'Transfer', icon: ICONS.transfer, fg: '#4B5563', bg: '#E5E7EB' },
-  'Income': { short: 'Income', icon: ICONS.income, fg: '#15803D', bg: '#DCFCE7' },
-  'Cash Withdrawal': { short: 'Cash', icon: ICONS.cash, fg: '#4B5563', bg: '#E5E7EB' },
-  'Other': { short: 'Other', icon: ICONS.other, fg: '#4B5563', bg: '#E5E7EB' },
+  'Food & Dining': from('Food', G.food),
+  'Groceries': from('Groceries', G.groceries),
+  'Clothing': from('Clothing', G.clothing),
+  'Transport': from('Transport', G.transport),
+  'Fuel': from('Fuel', G.fuel),
+  'Bills & Utilities': from('Bills', G.bills),
+  'Mobile & Internet': from('Mobile', G.mobile),
+  'Shopping': from('Shopping', G.shopping),
+  'Health': from('Health', G.health),
+  'Education': from('Education', G.education),
+  'Entertainment': from('Entertainment', G.entertainment),
+  'Rent': from('Rent', G.rent),
+  'Cash Withdrawal': from('Cash', G.cash),
+  'Other': from('Other', G.other),
+  'Transfers': { short: 'Transfers', icon: stroke('M4 8h15l-3-3M20 16H5l3 3'), fg: '#536071', bg: '#EDEFF1' },
+  'Income': { short: 'Income', icon: stroke('M12 4v14M6 12l6 6 6-6'), fg: '#176106', bg: '#E4F5E5' },
 };
 
 export function styleFor(category: string): CategoryStyle {

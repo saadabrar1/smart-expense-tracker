@@ -18,6 +18,8 @@ export default function RootLayout() {
 
 function RootStack() {
   const t = useTheme();
+  const { ready, settings } = useAppData();
+  const signedIn = !!settings.account;
   const sheet = {
     presentation: 'formSheet' as const,
     sheetGrabberVisible: true,
@@ -25,14 +27,23 @@ function RootStack() {
     sheetCornerRadius: 14,
     contentStyle: { backgroundColor: t.sheet },
   };
+  // Until stored settings load we don't know if anyone is signed in; a blank screen avoids flashing Login.
+  if (!ready) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
-        <Stack.Screen name="(tabs)" />
-        <Stack.Screen name="add" options={sheet} />
-        <Stack.Screen name="tx/[key]" options={sheet} />
-        <Stack.Screen name="review" options={sheet} />
-        <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        {/* Signed out: only Login and Sign-up exist. Signing in or out swaps the whole stack. */}
+        <Stack.Protected guard={!signedIn}>
+          <Stack.Screen name="login" options={{ animation: 'fade' }} />
+          <Stack.Screen name="signup" options={{ animation: 'fade' }} />
+        </Stack.Protected>
+        <Stack.Protected guard={signedIn}>
+          <Stack.Screen name="(tabs)" />
+          <Stack.Screen name="add" options={sheet} />
+          <Stack.Screen name="tx/[key]" options={sheet} />
+          <Stack.Screen name="review" options={sheet} />
+          <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
+        </Stack.Protected>
       </Stack>
       <Toast />
       <StatusBar style="auto" />

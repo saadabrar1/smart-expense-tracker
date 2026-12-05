@@ -1,72 +1,96 @@
 import { useColorScheme } from 'react-native';
 
 /**
- * Design tokens from the approved mobile mockup (Apple-style). Contrast-checked:
- * secondary text and accent text pass 4.5:1 on their backgrounds in both modes.
+ * Design tokens from the approved green redesign: warm off-white ground, white cards with a
+ * hairline border, deep green accent and dark green headings. Contrast-checked: secondary text
+ * and accent text pass 4.5:1 on their backgrounds in both modes.
  */
 const light = {
   dark: false,
-  bg: '#F2F2F7',
+  bg: '#F4F4EF',
   card: '#FFFFFF',
-  sheet: '#F2F2F7',
-  label: '#000000',
-  sec: '#6C6C70',
-  ter: '#C7C7CC',
-  sep: '#E5E5EA',
-  fill: '#E3E3E8',
-  bar: '#F9F9FB',
-  accent: '#0A66D8',
-  accentFill: '#0A66D8',
-  accentTint: 'rgba(10,102,216,0.1)',
-  barSoft: '#B9D3F5',
+  border: '#E4E6DF',
+  /** Card outline: none in light (white on warm grey is enough), a hairline in dark. */
+  cardEdge: '#FFFFFF',
+  sheet: '#F4F4EF',
+  label: '#111A17',
+  heading: '#0F2B24',
+  sec: '#5D6863',
+  ter: '#B9BFBA',
+  sep: '#ECEEE8',
+  fill: '#E8ECE7',
+  bar: '#FAFAF7',
+  accent: '#0B6E55',
+  accentFill: '#0E7A5F',
+  accentTint: '#E2F1EA',
+  barSoft: '#C6E4D7',
+  /** Selected segment: a raised neutral thumb, so filters never look like the green primary action. */
+  thumb: '#FFFFFF',
+  /** Compact title bar once content scrolls under it. */
+  topBar: '#FBFBF8',
   warn: '#9A5B00',
-  warnBg: '#FFF1DC',
+  warnBg: '#FDEBD2',
   income: '#1E7F35',
-  danger: '#D70015',
-  hero: '#111114',
-  heroBorder: '#111114',
-  segOn: '#FFFFFF',
-  keypadBg: '#D1D3D9',
+  danger: '#C8102E',
+  dangerBg: '#FDECEE',
+  hero: '#0D5D48',
+  heroDeep: '#0A4537',
   key: '#FFFFFF',
-  switchOn: '#34C759',
+  switchOn: '#0E7A5F',
+  switchOff: '#D3D8D4',
+  switchThumbOff: '#5D6863',
+  indigo: '#4F46E5',
+  indigoBg: '#ECECFD',
+  blue: '#1D4ED8',
+  blueBg: '#DBEAFE',
 };
 
 export type Theme = typeof light;
 
 const dark: Theme = {
   dark: true,
-  bg: '#000000',
-  card: '#1C1C1E',
-  sheet: '#1C1C1E',
-  label: '#FFFFFF',
-  sec: '#AEAEB2',
-  ter: '#636366',
-  sep: '#2C2C2E',
-  fill: '#2C2C2E',
-  bar: '#121214',
-  accent: '#5AA9FF',
-  accentFill: '#0A66D8',
-  accentTint: 'rgba(10,132,255,0.18)',
-  barSoft: '#2F4E78',
+  bg: '#0B0F0D',
+  card: '#151B18',
+  border: '#232B27',
+  cardEdge: '#232B27',
+  sheet: '#0B0F0D',
+  label: '#EEF2EF',
+  heading: '#EEF2EF',
+  sec: '#A3AEA8',
+  ter: '#56615B',
+  sep: '#232B27',
+  fill: '#1F2723',
+  bar: '#101512',
+  accent: '#5FD0A8',
+  accentFill: '#118565',
+  accentTint: 'rgba(95,208,168,0.14)',
+  barSoft: '#24493D',
+  thumb: '#2E3833',
+  topBar: '#141A17',
   warn: '#FFB340',
-  warnBg: 'rgba(255,159,10,0.18)',
-  income: '#30D158',
-  danger: '#FF6961',
-  hero: '#1C1C1E',
-  heroBorder: '#2C2C2E',
-  segOn: '#636366',
-  keypadBg: '#2C2C2E',
-  key: '#48484A',
-  switchOn: '#30D158',
+  warnBg: 'rgba(255,159,10,0.16)',
+  income: '#4ADE80',
+  danger: '#FF6B6B',
+  dangerBg: 'rgba(255,107,107,0.12)',
+  hero: '#0F4F40',
+  heroDeep: '#0B3B30',
+  key: '#1C2420',
+  switchOn: '#118565',
+  switchOff: '#2E3833',
+  switchThumbOff: '#A3AEA8',
+  indigo: '#A5B4FC',
+  indigoBg: 'rgba(129,140,248,0.16)',
+  blue: '#93C5FD',
+  blueBg: 'rgba(96,165,250,0.16)',
 };
 
 export function useTheme(): Theme {
   return useColorScheme() === 'dark' ? dark : light;
 }
 
-/** Type scale (iOS): large title 34, title2 22, title3 20, body 17, subhead 15, footnote 13, caption 12. */
+/** Type scale: large title 34, title2 22, title3 20, body 17, subhead 15, footnote 13, caption 12. */
 export const type = {
-  largeTitle: { fontSize: 34, fontWeight: '800' as const, letterSpacing: -0.5 },
+  largeTitle: { fontSize: 34, fontWeight: '700' as const, letterSpacing: -0.5 },
   title2: { fontSize: 22, fontWeight: '700' as const },
   title3: { fontSize: 20, fontWeight: '700' as const },
   headline: { fontSize: 17, fontWeight: '600' as const },
@@ -76,5 +100,11 @@ export const type = {
   footnote: { fontSize: 13 },
   caption: { fontSize: 12 },
 };
+
+/** Small uppercase group heading (section labels in lists and settings). */
+export const overline = { fontSize: 13, fontWeight: '700' as const, letterSpacing: 0.6, textTransform: 'uppercase' as const };
+
+/** Three radii only: cards and tiles, controls inside them, and fully rounded pills. */
+export const RADIUS = { card: 16, control: 12, pill: 999 };
 
 export const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString('en-US')}`;

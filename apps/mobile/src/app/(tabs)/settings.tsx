@@ -1,58 +1,63 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import Constants from 'expo-constants';
 import { router } from 'expo-router';
 import { useAppData } from '../../data/AppData';
-import { GLYPHS, Icon, Screen } from '../../ui/kit';
-import { pkr, type, useTheme } from '../../ui/theme';
+import { AppSwitch, GLYPHS, Icon, IconTile, Pill, Screen } from '../../ui/kit';
+import { RADIUS, overline, pkr, type, useTheme } from '../../ui/theme';
 import type { Settings } from '../../store';
 
 function Group({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
   const t = useTheme();
   return (
-    <View style={{ gap: 6 }}>
-      <Text accessibilityRole="header" style={[type.footnote, { color: t.sec, textTransform: 'uppercase', paddingHorizontal: 16 }]}>{title}</Text>
-      <View style={{ backgroundColor: t.card, borderRadius: 12, overflow: 'hidden' }}>{children}</View>
-      {footer ? <Text style={[type.footnote, { color: t.sec, paddingHorizontal: 16, lineHeight: 18 }]}>{footer}</Text> : null}
+    <View style={{ gap: 8 }}>
+      <Text accessibilityRole="header" style={[overline, { color: t.sec, paddingHorizontal: 6, marginTop: 6 }]}>{title}</Text>
+      <View style={{ backgroundColor: t.card, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.cardEdge, overflow: 'hidden' }}>{children}</View>
+      {footer ? <Text style={[type.footnote, { color: t.sec, paddingHorizontal: 6, lineHeight: 19 }]}>{footer}</Text> : null}
     </View>
   );
 }
 
-function Row({ icon, iconBg, label, sub, right, onPress, last, destructive }: {
-  icon: string; iconBg: string; label: string; sub?: string; right?: ReactNode; onPress?: () => void; last?: boolean; destructive?: boolean;
+function Row({ icon, fg, bg, label, sub, right, onPress, last, destructive }: {
+  icon: string; fg: string; bg: string; label: string; sub?: string; right?: ReactNode; onPress?: () => void; last?: boolean; destructive?: boolean;
 }) {
   const t = useTheme();
   const body = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 52, paddingVertical: 6, paddingHorizontal: 16, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: t.sep }}>
-      <View style={{ width: 30, height: 30, borderRadius: 8, backgroundColor: iconBg, alignItems: 'center', justifyContent: 'center' }}>
-        <Icon d={icon} size={17} color="#FFFFFF" strokeWidth={2.2} />
-      </View>
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 8, paddingHorizontal: 14, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: t.sep }}>
+      <IconTile d={icon} fg={fg} bg={bg} size={40} />
       <View style={{ flex: 1 }}>
-        <Text style={[type.body, { color: destructive ? t.danger : t.label }]}>{label}</Text>
-        {sub ? <Text style={[type.footnote, { color: t.sec }]}>{sub}</Text> : null}
+        <Text style={{ fontSize: 17, fontWeight: '500', color: destructive ? t.danger : t.label }}>{label}</Text>
+        {sub ? <Text style={[type.footnote, { color: t.sec, lineHeight: 18 }]}>{sub}</Text> : null}
       </View>
       {right}
     </View>
   );
   if (!onPress) return body;
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.fill : 'transparent' })}>
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.fill : 'transparent' })}>
       {body}
     </Pressable>
   );
 }
 
-function Value({ text }: { text: string }) {
+function Chevron() {
   const t = useTheme();
+  return <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.4} />;
+}
+
+/** A source's state. A status ("On") is text plus a chevron to its settings; an action ("Connect") is a solid pill. */
+function Value({ text, pill }: { text: string; pill: 'on' | 'neutral' | 'action' }) {
+  if (pill === 'action') return <Pill label={text} tone="action" />;
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Text style={[type.body, { color: t.sec }]}>{text}</Text>
-      <Icon d={GLYPHS.chevron} size={14} color={t.ter} strokeWidth={2.5} />
+      <Pill label={text} tone={pill} />
+      <Chevron />
     </View>
   );
 }
 
-/** Number field that saves on blur; empty means "not set". */
-function NumberField({ value, placeholder, onSave, label, max }: { value: number | null; placeholder: string; onSave: (n: number | null) => void; label: string; max?: number }) {
+/** Number field that saves on blur; empty means "not set". A filled, borderless field like search, so it never reads as a button. */
+function NumberField({ value, placeholder, onSave, label, max, prefix }: { value: number | null; placeholder: string; onSave: (n: number | null) => void; label: string; max?: number; prefix?: string }) {
   const t = useTheme();
   const [text, setText] = useState(value != null ? String(value) : '');
   useEffect(() => setText(value != null ? String(value) : ''), [value]);
@@ -65,11 +70,14 @@ function NumberField({ value, placeholder, onSave, label, max }: { value: number
     onSave(n);
   };
   return (
-    <TextInput
-      accessibilityLabel={label} value={text} onChangeText={setText} onEndEditing={commit} onSubmitEditing={commit}
-      placeholder={placeholder} placeholderTextColor={t.sec} keyboardType="number-pad" returnKeyType="done"
-      style={{ minWidth: 96, minHeight: 44, textAlign: 'right', fontSize: 17, color: t.label }}
-    />
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, width: 120, minHeight: 40, paddingHorizontal: 12, borderRadius: RADIUS.control, backgroundColor: t.fill }}>
+      {prefix && text ? <Text style={{ fontSize: 16, color: t.sec }}>{prefix}</Text> : null}
+      <TextInput
+        accessibilityLabel={label} value={text} onChangeText={setText} onEndEditing={commit} onSubmitEditing={commit}
+        placeholder={placeholder} placeholderTextColor={t.sec} keyboardType="number-pad" returnKeyType="done"
+        style={{ flex: 1, minHeight: 40, textAlign: 'right', fontSize: 16, fontWeight: '500', color: t.label, paddingVertical: 0 }}
+      />
+    </View>
   );
 }
 
@@ -80,12 +88,10 @@ export default function SettingsScreen() {
   const alertBalance = d.txs.find(x => x.balance != null)?.balance ?? null;
 
   const toggle = (key: keyof Settings['warnings']) => (on: boolean) => d.updateSettings({ warnings: { ...s.warnings, [key]: on } });
-  const sw = (key: keyof Settings['warnings']) => (
-    <Switch
-      accessibilityLabel={key} value={s.warnings[key]} onValueChange={toggle(key)}
-      trackColor={{ true: t.switchOn, false: t.dark ? '#39393D' : '#E9E9EA' }} thumbColor="#FFFFFF" ios_backgroundColor={t.dark ? '#39393D' : '#E9E9EA'}
-    />
-  );
+  const SWITCH_LABELS: Record<keyof Settings['warnings'], string> = {
+    runout: 'Money may run out', pace: 'Spending faster than usual', jump: 'A category jumps', daily: 'Daily summary',
+  };
+  const sw = (key: keyof Settings['warnings']) => <AppSwitch label={SWITCH_LABELS[key]} value={s.warnings[key]} onValueChange={toggle(key)} />;
 
   const onGmail = () => {
     if (!d.gmailEmail) {
@@ -102,6 +108,21 @@ export default function SettingsScreen() {
     ]);
   };
 
+  const onExport = async () => {
+    if (!d.txs.length) { d.showToast('Nothing to export yet'); return; }
+    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    const lines = ['Date,Merchant,Category,Direction,Amount (PKR),Source'].concat(
+      d.txs.map(x => [x.occurredAt, x.merchant ?? '', x.category, x.direction, String(x.amount), x.source].map(esc).join(',')),
+    );
+    await Share.share({ title: 'Transactions.csv', message: lines.join('\n') });
+  };
+
+  const onLogOut = () =>
+    Alert.alert('Log out?', 'Your transactions stay on this phone. Log in again to see them.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Log out', style: 'destructive', onPress: () => d.updateSettings({ account: null }) },
+    ]);
+
   const onDeleteAll = () =>
     Alert.alert('Delete all data on this phone?', 'Transactions, settings and Gmail connection are removed. This cannot be undone.', [
       { text: 'Cancel', style: 'cancel' },
@@ -110,36 +131,45 @@ export default function SettingsScreen() {
 
   return (
     <Screen title="Settings">
-      <Group title="Sources" footer="Messages are read on this phone. Only the amount, merchant and date are kept.">
+      {s.account ? (
+        <Group title="Account">
+          <Row icon={GLYPHS.user} fg={t.accent} bg={t.accentTint} label={s.account.name} sub={s.account.email} />
+          <Row icon={GLYPHS.logout} fg={t.danger} bg={t.dangerBg} label="Log out" destructive last onPress={onLogOut} />
+        </Group>
+      ) : null}
+      <Group title="Connected sources" footer="Messages are read on this phone. Only the amount, merchant and date are kept. Email forwarding is set up from the web dashboard.">
         {d.notifAvailable ? (
-          <Row icon={GLYPHS.phone} iconBg="#0A66D8" label="SMS & wallet alerts" sub="Bank SMS, JazzCash, Easypaisa, bank apps"
-            right={<Value text={d.notifAccess ? 'On' : 'Off'} />} onPress={d.openNotificationSettings} />
+          <Row icon={GLYPHS.phone} fg={t.accent} bg={t.accentTint} label="SMS & wallet alerts" sub="Bank SMS, JazzCash, Easypaisa, bank apps"
+            right={<Value text={d.notifAccess ? 'On' : 'Off'} pill={d.notifAccess ? 'on' : 'neutral'} />} onPress={d.openNotificationSettings} />
         ) : (
-          <Row icon={GLYPHS.phone} iconBg="#8E8E93" label="SMS & wallet alerts" sub="Android only, in the full app build" />
+          <Row icon={GLYPHS.phone} fg={t.sec} bg={t.fill} label="SMS & wallet alerts" sub="Android only, in the full app build" />
         )}
-        <Row icon={GLYPHS.mail} iconBg="#D93025" label="Gmail" sub={d.gmailEmail ?? 'Import bank alert emails'}
-          right={<Value text={d.syncing ? 'Syncing…' : d.gmailEmail ? 'Connected' : 'Connect'} />} onPress={onGmail} />
-        <Row icon={GLYPHS.forward} iconBg="#5E5CE6" label="Email forwarding" sub="Set up from the web dashboard" last />
+        <Row icon={GLYPHS.mail} fg={t.danger} bg={t.dangerBg} label="Gmail" sub={d.gmailEmail ?? 'Import bank alert emails'}
+          right={<Value text={d.syncing ? 'Syncing…' : d.gmailEmail ? 'Connected' : 'Connect'} pill={d.syncing ? 'neutral' : d.gmailEmail ? 'on' : 'action'} />} onPress={onGmail} />
+        <Row icon={GLYPHS.refresh} fg={t.accent} bg={t.accentTint} label="Set up sources again" right={<Chevron />} onPress={() => router.push('/onboarding')} last />
       </Group>
 
-      <Group title="Money" footer={s.balance == null && alertBalance != null ? `Using ${pkr(alertBalance)} from your latest bank alert.` : 'Used to work out what is safe to spend until payday.'}>
-        <Row icon={GLYPHS.wallet} iconBg="#248A3D" label="Balance (Rs)"
-          right={<NumberField label="Balance in rupees" value={s.balance} placeholder={alertBalance != null ? 'From alerts' : 'Not set'} onSave={n => d.updateSettings({ balance: n })} />} />
-        <Row icon={GLYPHS.calendar} iconBg="#C93400" label="Payday" sub={d.payday ? `Next: ${d.payday.toDateString()}` : 'Day of the month salary arrives'} last
-          right={<NumberField label="Payday, day of month" value={s.paydayDay} placeholder="e.g. 1" max={31} onSave={n => d.updateSettings({ paydayDay: n ? Math.round(n) || null : null })} />} />
+      <Group title="Money setup" footer={s.balance == null && alertBalance != null ? `Using ${pkr(alertBalance)} from your latest bank alert.` : 'Used to work out what is safe to spend until payday.'}>
+        <Row icon={GLYPHS.card} fg={t.accent} bg={t.accentTint} label="Current balance" sub="In your main account now"
+          right={<NumberField label="Current balance in rupees" prefix="Rs" value={s.balance} placeholder={alertBalance != null ? 'From alerts' : 'Not set'} onSave={n => d.updateSettings({ balance: n })} />} />
+        <Row icon={GLYPHS.calendar} fg={t.warn} bg={t.warnBg} label="Payday" sub={d.payday ? `Next: ${d.payday.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Day of the month'} last
+          right={<NumberField label="Payday, day of month" value={s.paydayDay} placeholder="Not set" max={31} onSave={n => d.updateSettings({ paydayDay: n ? Math.round(n) || null : null })} />} />
       </Group>
 
-      <Group title="Warn me when">
-        <Row icon={GLYPHS.warning} iconBg="#C93400" label="Money may run out" sub="Before your next payday" right={sw('runout')} />
-        <Row icon={GLYPHS.trend} iconBg="#0A66D8" label="Spending faster than usual" sub="This week above your 30-day average" right={sw('pace')} />
-        <Row icon={GLYPHS.bars} iconBg="#5E5CE6" label="A category jumps" sub="e.g. Clothing doubles in a week" right={sw('jump')} />
-        <Row icon={GLYPHS.clock} iconBg="#636366" label="Daily summary" sub="Every day at 9 pm" right={sw('daily')} last />
+      <Group title="Alerts">
+        <Row icon={GLYPHS.warning} fg={t.warn} bg={t.warnBg} label="Money may run out" sub="Before your next payday" right={sw('runout')} />
+        <Row icon={GLYPHS.trendUp} fg={t.accent} bg={t.accentTint} label="Spending faster than usual" sub="This week above your 30-day average" right={sw('pace')} />
+        <Row icon={GLYPHS.bars} fg={t.indigo} bg={t.indigoBg} label="A category jumps" sub="e.g. Clothing doubles in a week" right={sw('jump')} />
+        <Row icon={GLYPHS.clock} fg={t.blue} bg={t.blueBg} label="Daily summary" sub="Every day at 9 pm" right={sw('daily')} last />
       </Group>
 
-      <Group title="Privacy" footer="Your emails and SMS never leave this phone.">
-        <Row icon={GLYPHS.shield} iconBg="#636366" label="Set up sources again" right={<Value text="" />} onPress={() => router.push('/onboarding')} />
-        <Row icon={GLYPHS.trash} iconBg="#D70015" label="Delete all data on this phone" destructive last onPress={onDeleteAll} />
+      <Group title="Data" footer="Delete removes transactions, settings and the Gmail connection. This can't be undone.">
+        <Row icon={GLYPHS.download} fg={t.accent} bg={t.accentTint} label="Export transactions" sub="Shares them as CSV text for a spreadsheet" onPress={onExport} />
+        {/* An action rather than a page, so no chevron. */}
+        <Row icon={GLYPHS.trash} fg={t.danger} bg={t.dangerBg} label="Delete all data on this phone" destructive last onPress={onDeleteAll} />
       </Group>
+
+      <Text style={[type.footnote, { color: t.sec, textAlign: 'center', marginTop: 8 }]}>Version {Constants.expoConfig?.version ?? '—'}</Text>
     </Screen>
   );
 }

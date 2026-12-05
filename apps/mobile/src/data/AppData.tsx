@@ -21,7 +21,11 @@ export interface NewTransaction {
   category: Category;
   /** Set when the user is adding an alert we couldn't read */
   fromAlertId?: string;
+  /** When it happened; defaults to now. */
+  occurredAt?: Date;
 }
+
+export type TransactionEdit = Pick<NewTransaction, 'amount' | 'direction' | 'merchant' | 'category' | 'occurredAt'>;
 
 interface AppDataValue {
   ready: boolean;
@@ -43,6 +47,8 @@ interface AppDataValue {
   openNotificationSettings(): void;
   addTransaction(input: NewTransaction): Promise<void>;
   setCategory(key: string, category: Category, always: boolean): Promise<void>;
+  /** Correct a transaction (e.g. an alert that was read wrongly). Its key stays, so later syncs still dedupe against it. */
+  updateTransaction(key: string, edit: TransactionEdit): Promise<void>;
   deleteTransaction(key: string): Promise<void>;
   resolveAlert(id: string): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
@@ -173,7 +179,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         ? transactionFromFix(alert, input)
         : {
           amount: input.amount, currency: 'PKR', direction: input.direction, merchant: input.merchant.trim() || null,
-          balance: null, accountHint: null, isTransfer: input.category === 'Transfers', occurredAt: new Date(),
+          balance: null, accountHint: null, isTransfer: input.category === 'Transfers', occurredAt: input.occurredAt ?? new Date(),
           sender: 'manual', source: 'manual', parsedBy: 'manual', confidence: 1,
           category: input.direction === 'credit' ? 'Income' : input.category, categorizedBy: 'user-rule',
         };
@@ -195,6 +201,16 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       if (always && target?.merchant) {
         await store.saveUserRules(learnRule(await store.loadUserRules(), target.merchant, category));
       }
+      await reload();
+    },
+
+    async updateTransaction(key, e) {
+      await store.updateTransactions(prev => prev.map(t => t.key !== key ? t : {
+        ...t, amount: e.amount, direction: e.direction, merchant: e.merchant.trim() || null,
+        category: e.direction === 'credit' ? 'Income' : e.category, categorizedBy: 'user-rule',
+        isTransfer: e.direction === 'debit' && e.category === 'Transfers',
+        occurredAt: (e.occurredAt ?? new Date(t.occurredAt)).toISOString(),
+      }));
       await reload();
     },
 

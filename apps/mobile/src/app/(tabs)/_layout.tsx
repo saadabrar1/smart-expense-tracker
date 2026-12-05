@@ -15,7 +15,7 @@ export default function TabsLayout() {
   }, [ready, settings.onboarded]);
 
   const icon = (d: string) => ({ focused }: { focused: boolean }) =>
-    <Icon d={d} size={25} color={focused ? t.accent : t.sec} strokeWidth={focused ? 2.4 : 1.8} />;
+    <Icon d={d} size={26} color={focused ? t.accent : t.sec} strokeWidth={focused ? 2.3 : 1.8} />;
 
   return (
     <Tabs
@@ -23,8 +23,8 @@ export default function TabsLayout() {
         headerShown: false,
         tabBarActiveTintColor: t.accent,
         tabBarInactiveTintColor: t.sec,
-        tabBarStyle: { backgroundColor: t.bar, borderTopColor: t.sep },
-        tabBarLabelStyle: { fontSize: 10, fontWeight: '600' },
+        tabBarStyle: { backgroundColor: t.bar, borderTopColor: t.border, paddingTop: 6 },
+        tabBarLabelStyle: { fontSize: 12, fontWeight: '600', marginTop: 2 },
         sceneStyle: { backgroundColor: t.bg },
       }}
     >
