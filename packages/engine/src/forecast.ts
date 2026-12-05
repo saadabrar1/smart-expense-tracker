@@ -73,7 +73,8 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
     .map(([category, amount]) => ({ category, amount, share: total30 ? amount / total30 : 0 }))
     .sort((a, b) => b.amount - a.amount);
 
-  const balance = opts.balance ?? latestBalance(all);
+  const fromAlert = opts.balance == null ? latestWithBalance(all) : null;
+  const balance = opts.balance ?? fromAlert?.balance ?? null;
   const pace = Math.max(avgDaily7, avgDaily30); // be conservative
   const runwayDays = balance != null && pace > 0 ? Math.floor(balance / pace) : null;
   const runsOutOn = runwayDays != null ? new Date(startOfDay(opts.now) + runwayDays * DAY) : null;
@@ -81,7 +82,12 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
   let safeToSpendPerDay: number | null = null;
   if (balance != null && opts.nextIncomeOn) {
     const daysLeft = Math.max(1, Math.ceil((opts.nextIncomeOn.getTime() - now) / DAY));
-    safeToSpendPerDay = Math.max(0, balance / daysLeft);
+    // An alert's balance already has today's earlier spending taken off. Add it back so the
+    // allowance is per whole day, like the spentToday it is compared with.
+    const spentBeforeAlert = fromAlert
+      ? sum(spend.filter(t => t.occurredAt.getTime() >= startOfDay(opts.now) && t.occurredAt <= fromAlert.occurredAt))
+      : 0;
+    safeToSpendPerDay = Math.max(0, (balance + spentBeforeAlert) / daysLeft);
   }
 
   const warnings: Warning[] = [];
@@ -109,9 +115,9 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
   return { avgDaily7, avgDaily30, spentToday, byCategory, runwayDays, runsOutOn, safeToSpendPerDay, warnings };
 }
 
-function latestBalance(all: CategorizedTransaction[]): number | null {
+function latestWithBalance(all: CategorizedTransaction[]): CategorizedTransaction | null {
   const withBal = all.filter(t => t.balance != null).sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
-  return withBal[0]?.balance ?? null;
+  return withBal[0] ?? null;
 }
 
 const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString('en-PK')}`;

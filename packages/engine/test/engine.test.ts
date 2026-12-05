@@ -127,3 +127,25 @@ test('forecast: new account averages over days actually covered', () => {
   assert.equal(ins.avgDaily30, 1000); // 3000 over 3 covered days, not 30
   assert.equal(ins.runwayDays, 9); // balance read from the latest alert
 });
+
+test('forecast: safe-to-spend starts from the balance before today\'s spending already in it', () => {
+  // Local-time dates so "today" matches computeInsight's startOfDay on any machine.
+  const now = new Date(2026, 10, 26, 20, 0);
+  const at = (h: number) => new Date(2026, 10, 26, h, 0);
+  const spend = (h: number, amount: number, balance: number | null = null): CategorizedTransaction => ({
+    amount, currency: 'PKR', direction: 'debit', merchant: 'X', balance, accountHint: null, isTransfer: false,
+    occurredAt: at(h), sender: 'B', source: 'notification', parsedBy: 't', confidence: 1, category: 'Other', categorizedBy: 'fallback',
+  });
+  const nextIncomeOn = new Date(now.getTime() + 3 * 86_400_000); // 3 days left
+  // 10:00 Rs 1,000 and 12:00 Rs 2,000 happened before the alert that reported Rs 18,000 left;
+  // 15:00 Rs 500 came after it. Start of today = 18,000 + 1,000 + 2,000 = 21,000.
+  const txs = [spend(10, 1000), spend(12, 2000, 18000), spend(15, 500)];
+
+  const fromAlert = computeInsight(txs, { now, nextIncomeOn });
+  assert.equal(fromAlert.spentToday, 3500);
+  assert.equal(fromAlert.safeToSpendPerDay, 7000);
+
+  // A balance the user typed in is taken as-is.
+  const manual = computeInsight(txs, { now, nextIncomeOn, balance: 18000 });
+  assert.equal(manual.safeToSpendPerDay, 6000);
+});

@@ -15,11 +15,23 @@ export function fromStored(s: StoredTransaction): CategorizedTransaction {
   return { ...rest, occurredAt: new Date(s.occurredAt) };
 }
 
-/** A transfer between own accounts is categorised "Transfers" unless the user chose otherwise. */
+/**
+ * A category the user chose decides whether it is a transfer; otherwise a transfer between
+ * own accounts is categorised "Transfers".
+ */
 function withTransferCategory(t: StoredTransaction): StoredTransaction {
-  return t.isTransfer && t.categorizedBy !== 'user-rule' && t.category !== 'Transfers'
-    ? { ...t, category: 'Transfers', categorizedBy: 'keyword' }
-    : t;
+  if (t.categorizedBy === 'user-rule') {
+    const isTransfer = t.category === 'Transfers';
+    return t.isTransfer === isTransfer ? t : { ...t, isTransfer };
+  }
+  return t.isTransfer && t.category !== 'Transfers' ? { ...t, category: 'Transfers', categorizedBy: 'keyword' } : t;
+}
+
+/** Two copies of one payment → one record; a category the user chose is kept over the richer copy's. */
+function combine(existing: StoredTransaction, incoming: StoredTransaction): StoredTransaction {
+  const merged = { ...combineCopies(existing, incoming), key: existing.key };
+  const chosen = [existing, incoming].find(t => t.categorizedBy === 'user-rule');
+  return chosen ? { ...merged, category: chosen.category, categorizedBy: 'user-rule' } : merged;
 }
 
 /**
@@ -33,7 +45,7 @@ export function mergeTransactions(existing: StoredTransaction[], incoming: Categ
     const s = toStored(t);
     const i = out.findIndex(x => isSameTransaction(x, s));
     if (i === -1) out.push(s);
-    else out[i] = { ...combineCopies(out[i], s), key: out[i].key };
+    else out[i] = combine(out[i], s);
   }
   return markOwnTransfers(out).map(withTransferCategory).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 }
