@@ -116,8 +116,14 @@ export default function SettingsScreen() {
       const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
       return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
     };
-    const lines = ['Date,Merchant,Category,Direction,Amount (PKR),Source'].concat(
-      d.txs.map(x => [x.occurredAt, x.merchant ?? '', x.category, x.direction, String(x.amount), x.source].map(esc).join(',')),
+    // Amount is the total deducted; Payment + Tax + Fees itemise it (Payment = Amount when nothing was itemised).
+    const part = (x: (typeof d.txs)[number], kind: 'tax' | 'fee') =>
+      String(Math.round((x.breakdown?.charges ?? []).filter(c => c.kind === kind).reduce((a, c) => a + c.amount, 0) * 100) / 100);
+    const lines = ['Date,Merchant,Category,Direction,Amount (PKR),Payment (PKR),Tax (PKR),Fees (PKR),Source'].concat(
+      d.txs.map(x => [
+        x.occurredAt, x.merchant ?? '', x.category, x.direction, String(x.amount),
+        String(x.breakdown?.base ?? x.amount), part(x, 'tax'), part(x, 'fee'), x.source,
+      ].map(esc).join(',')),
     );
     await Share.share({ title: 'Transactions.csv', message: lines.join('\n') });
   };

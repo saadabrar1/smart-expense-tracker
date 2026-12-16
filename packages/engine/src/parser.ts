@@ -1,7 +1,8 @@
 import type { ParseResult, ParsedTransaction, RawMessage, Template, Direction } from './types.ts';
 import { parsePkDate } from './dates.ts';
 import { isSameName } from './names.ts';
-import { parseLabelled } from './labelled.ts';
+import { parseLabelled, readLabelledFields } from './labelled.ts';
+import { breakdownFromFields, withCharges } from './charges.ts';
 import { BUILT_IN_TEMPLATES } from './templates.ts';
 import { parseCarrier } from './carriers.ts';
 import { applyBankingKind, isPaymentReminder } from './banking.ts';
@@ -133,7 +134,11 @@ export function parseMessage(msg: RawMessage, templates: Template[] = BUILT_IN_T
   // Known formats first: real alerts often carry marketing footers ("exciting offers…").
   for (const t of templates) {
     const tx = parseWithTemplate(msg, t);
-    if (tx) return { kind: 'transaction', tx };
+    if (tx) {
+      // Itemised rows in the same alert ("Transfer amount / Fee / Total"), kept only when they add up to what the template read.
+      const split = breakdownFromFields(readLabelledFields(msg.body));
+      return { kind: 'transaction', tx: split && Math.abs(split.amount - tx.amount) < 0.01 ? { ...tx, breakdown: split.breakdown } : tx };
+    }
   }
 
   // Any bank's table-style alert ("Total Amount … Merchant Details …"), no template needed.
@@ -149,9 +154,12 @@ export function parseMessage(msg: RawMessage, templates: Template[] = BUILT_IN_T
     return { kind: 'ignored', reason: 'promo' };
   }
 
-  const tx = parseHeuristic(msg);
-  // Loan installments, card payments and bank charges get their real meaning.
-  return tx ? { kind: 'transaction', tx: applyBankingKind(tx, msg.body) } : { kind: 'ignored', reason: 'failed' };
+  const parsed = parseHeuristic(msg);
+  if (!parsed) return { kind: 'ignored', reason: 'failed' };
+  // Tax and fees on top of the payment: amount becomes the total deducted, with the parts kept.
+  const { tx, text } = withCharges(parsed, msg.body);
+  // Loan installments, card payments and bank charges get their real meaning (charge phrases removed first).
+  return { kind: 'transaction', tx: applyBankingKind(tx, text) };
 }
 
 /** Stable key so the same alert arriving via SMS notification AND email is counted once. */

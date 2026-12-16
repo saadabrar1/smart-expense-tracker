@@ -108,3 +108,6 @@ export const overline = { fontSize: 13, fontWeight: '700' as const, letterSpacin
 export const RADIUS = { card: 16, control: 12, pill: 999 };
 
 export const pkr = (n: number) => `Rs ${Math.round(n).toLocaleString('en-US')}`;
+/** Paisa kept when present ("Rs 23.44", "Rs 1,000"), for itemised amounts that must add up. */
+export const pkrExact = (n: number) =>
+  `Rs ${n.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;

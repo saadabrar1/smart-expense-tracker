@@ -1,4 +1,4 @@
-import type { Category } from '@smart-expense/engine';
+import type { Breakdown, Category } from '@smart-expense/engine';
 import type { StoredTransaction } from '../transactions.ts';
 
 /** Mapping between the phone's transactions and rows in the `transactions` table. No app imports: unit-tested in Node. */
@@ -9,7 +9,17 @@ export type TxRow = {
   account_hint: string | null; counterparty_hint: string | null; reference: string | null; bank_category: string | null;
   sender: string | null; source: 'notification' | 'email' | 'manual'; parsed_by: string | null; confidence: number | null;
   occurred_at: string;
+  breakdown: Breakdown | null;
 };
+
+/** Fixed key order and plain numbers, so a breakdown read back from the database fingerprints the same. */
+function canonicalBreakdown(b: Breakdown | null | undefined): Breakdown | null {
+  if (!b || !Array.isArray(b.charges) || !b.charges.length) return null;
+  return {
+    base: Number(b.base),
+    charges: b.charges.map(c => ({ kind: c.kind === 'tax' ? 'tax' : 'fee', label: String(c.label), amount: Number(c.amount) })),
+  };
+}
 
 export const PAGE = 500;
 
@@ -36,6 +46,7 @@ export function toRow(t: StoredTransaction): TxRow {
     parsed_by: t.parsedBy,
     confidence: t.confidence,
     occurred_at: new Date(t.occurredAt).toISOString(),
+    breakdown: canonicalBreakdown(t.breakdown),
   };
 }
 
@@ -59,6 +70,7 @@ export function fromRow(r: TxRow): StoredTransaction {
     parsedBy: r.parsed_by ?? 'cloud',
     confidence: r.confidence ?? 1,
     occurredAt: new Date(r.occurred_at).toISOString(),
+    breakdown: canonicalBreakdown(r.breakdown),
   };
 }
 

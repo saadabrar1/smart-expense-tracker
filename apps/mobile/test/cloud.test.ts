@@ -8,7 +8,7 @@ const tx: StoredTransaction = {
   amount: 480, currency: 'PKR', direction: 'debit', merchant: 'Chai & Co.',
   balance: 12500, accountHint: '1234', isTransfer: false, reference: 'FT123', counterpartyHint: null, bankCategory: null,
   occurredAt: '2026-11-30T09:35:00.000Z', sender: 'HBL', source: 'notification', parsedBy: 'hbl-v1', confidence: 0.95,
-  category: 'Food & Dining', categorizedBy: 'dictionary',
+  category: 'Food & Dining', categorizedBy: 'dictionary', breakdown: null,
 };
 
 test('a transaction survives the round trip to a row and back', () => {
@@ -47,4 +47,12 @@ test('category rules learned from Gmail are never uploaded', () => {
   const remote = new Map([['k-electric', 'Bills & Utilities']]);
   const phoneOnly = new Set(['daraz']);
   assert.deepEqual(rulesToPush(local, remote, phoneOnly), [['chai & co.', 'Food & Dining']]);
+});
+
+test('a tax/fee breakdown round-trips, and the database key order does not look like a change', () => {
+  const withTax = { ...tx, amount: 519, breakdown: { base: 480, charges: [{ kind: 'tax' as const, label: 'FED', amount: 39 }] } };
+  assert.deepEqual(fromRow(toRow(withTax)), withTax);
+  // Postgres jsonb returns keys in its own order and may send numbers as they were stored.
+  const fromDb = { ...toRow(withTax), breakdown: JSON.parse('{"charges":[{"amount":39,"label":"FED","kind":"tax"}],"base":480}') };
+  assert.equal(fingerprint(toRow(fromRow(fromDb))), fingerprint(toRow(withTax)));
 });

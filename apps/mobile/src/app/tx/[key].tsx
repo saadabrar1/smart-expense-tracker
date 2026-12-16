@@ -6,7 +6,7 @@ import type { Category } from '@smart-expense/engine';
 import { useAppData } from '../../data/AppData';
 import { AppSwitch, CapsuleButton, CategoryGrid, EmptyState, CategoryTile, GLYPHS, SheetHeader, TextButton, TxRow, amountText, categoryFg, displayName, sourceLabel } from '../../ui/kit';
 import { PICKER_CATEGORIES, styleFor } from '../../ui/categories';
-import { RADIUS, overline, pkr, type, useTheme } from '../../ui/theme';
+import { RADIUS, overline, pkr, pkrExact, type, useTheme } from '../../ui/theme';
 import { dayLabel, timeLabel } from '../../insights';
 
 const ALL: Category[] = [...PICKER_CATEGORIES, 'Income', 'Transfers'];
@@ -90,6 +90,24 @@ export default function TransactionDetail() {
           </Text>
         </View>
         <CapsuleButton label="Edit amount, date or name" kind="tinted" icon={GLYPHS.pencil} onPress={() => router.push({ pathname: '/add', params: { edit: tx.key } })} />
+
+        {tx.breakdown ? (
+          <View style={{ gap: 8 }}>
+            {groupTitle('Breakdown')}
+            <View style={card} accessible accessibilityLabel={[
+              `Payment ${pkrExact(tx.breakdown.base)}`,
+              ...tx.breakdown.charges.map(c => `${c.label} ${pkrExact(c.amount)}`),
+              `Total deducted ${pkrExact(tx.amount)}`,
+            ].join(', ')}>
+              {infoRow('Payment', pkrExact(tx.breakdown.base))}
+              {tx.breakdown.charges.map((c, i) => <View key={`${c.label}-${i}`}>{infoRow(c.label, pkrExact(c.amount))}</View>)}
+              <View style={[row(true), { justifyContent: 'space-between' }]}>
+                <Text style={[type.body, { color: t.label, fontWeight: '600' }]}>Total deducted</Text>
+                <Text style={[type.body, { color: t.label, fontWeight: '600' }]}>{pkrExact(tx.amount)}</Text>
+              </View>
+            </View>
+          </View>
+        ) : null}
 
         <View style={card}>
           {/* Only rows that have something to say. */}

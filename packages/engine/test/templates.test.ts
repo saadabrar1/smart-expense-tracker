@@ -197,3 +197,13 @@ test('markOwnTransfers: money sent to an account the user also sends from', () =
   const unchanged = [wallet];
   assert.equal(markOwnTransfers(unchanged), unchanged, 'same array when nothing changes');
 });
+
+for (const [label, shape] of [['multi-line', (s: string) => s], ['flattened HTML', one]] as const) {
+  test(`Easypaisa fee is itemised: Rs 440 package + Rs 1 fee = Rs 441 (${label})`, () => {
+    const t = tx(msg(EP, shape(EASYPAISA_PACKAGE)));
+    assert.equal(t.amount, 441);
+    assert.deepEqual(t.breakdown, { base: 440, charges: [{ kind: 'fee', label: 'Fee', amount: 1 }] });
+    // A Rs 0 fee is not a breakdown.
+    assert.equal(tx(msg(EP, shape(EASYPAISA_TRANSFER))).breakdown ?? null, null);
+  });
+}

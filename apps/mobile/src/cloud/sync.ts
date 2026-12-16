@@ -25,7 +25,7 @@ async function pullTransactions(): Promise<number> {
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await supabase
       .from('transactions')
-      .select('client_key, amount, currency, direction, merchant, category, categorized_by, is_transfer, balance, account_hint, counterparty_hint, reference, bank_category, sender, source, parsed_by, confidence, occurred_at, updated_at, deleted_at')
+      .select('client_key, amount, currency, direction, merchant, category, categorized_by, is_transfer, balance, account_hint, counterparty_hint, reference, bank_category, sender, source, parsed_by, confidence, occurred_at, breakdown, updated_at, deleted_at')
       .gte('updated_at', from)
       .order('updated_at', { ascending: true })
       .order('client_key', { ascending: true })

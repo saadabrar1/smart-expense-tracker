@@ -10,6 +10,20 @@ export interface RawMessage {
   source: Source;
 }
 
+/** A tax or fee charged on top of the payment itself. */
+export interface Charge {
+  kind: 'tax' | 'fee';
+  /** e.g. "FED", "Withholding tax", "Fee" */
+  label: string;
+  amount: number;
+}
+
+/** How the total deduction splits: `base` (the payment itself) + every charge = the transaction amount. */
+export interface Breakdown {
+  base: number;
+  charges: Charge[];
+}
+
 export interface ParsedTransaction {
   amount: number;
   currency: string;
@@ -27,6 +41,8 @@ export interface ParsedTransaction {
   counterpartyHint?: string | null;
   /** The bank's own merchant category text, e.g. "Grocery Stores and Supermarkets" */
   bankCategory?: string | null;
+  /** Payment + taxes + fees, when the alert itemises them. `amount` is always the total deducted. */
+  breakdown?: Breakdown | null;
   occurredAt: Date;
   sender: string;
   source: Source;

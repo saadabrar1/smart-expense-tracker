@@ -1,5 +1,6 @@
 import type { ParsedTransaction, RawMessage } from './types.ts';
 import { parsePkDate } from './dates.ts';
+import { breakdownFromFields } from './charges.ts';
 
 /**
  * Generic reader for "label → value" alerts (the table-style e-mails most Pakistani banks and
@@ -10,13 +11,14 @@ import { parsePkDate } from './dates.ts';
  * tried first, so "Total Amount" wins over "Amount".
  */
 
-type Field = 'total' | 'amount' | 'fee' | 'merchant' | 'bankCategory' | 'type' | 'ref' | 'date' | 'channel' | 'account' | 'balance' | 'stop';
+type Field = 'total' | 'amount' | 'fee' | 'tax' | 'merchant' | 'bankCategory' | 'type' | 'ref' | 'date' | 'channel' | 'account' | 'balance' | 'stop';
 
 const LABELS: [string, Field][] = [
   ['Total Amount', 'total'], ['Total Amount Debited', 'total'], ['Total', 'total'],
   ['Transaction Amount', 'amount'], ['Transfer Amount', 'amount'], ['Amount Debited', 'amount'], ['Amount Credited', 'amount'],
   ['Bill Amount', 'amount'], ['Amount', 'amount'],
   ['Service Fee (Incl. Tax)', 'fee'], ['Service Fee', 'fee'], ['Tax/Charges', 'fee'], ['Charges', 'fee'], ['Fee', 'fee'],
+  ['Federal Excise Duty', 'tax'], ['Withholding Tax', 'tax'], ['Sales Tax', 'tax'], ['FED', 'tax'], ['WHT', 'tax'], ['GST', 'tax'], ['Tax', 'tax'],
   ['Merchant Details', 'merchant'], ['Merchant Name', 'merchant'], ['Beneficiary Name', 'merchant'], ['Receiver Name', 'merchant'],
   ['Paid To', 'merchant'], ['Biller Name', 'merchant'], ['Merchant', 'merchant'],
   ['Merchant Category', 'bankCategory'],
@@ -70,7 +72,8 @@ function amountOf(v: string | undefined): number | null {
 
 export function parseLabelled(msg: RawMessage): ParsedTransaction | null {
   const f = readLabelledFields(msg.body);
-  const amount = amountOf(f.total) ?? amountOf(f.amount);
+  const split = breakdownFromFields(f);
+  const amount = split?.amount ?? amountOf(f.total) ?? amountOf(f.amount);
   // Need an amount plus at least one more identifying field, or it isn't a structured alert.
   const support = ['merchant', 'ref', 'type', 'bankCategory', 'channel', 'account'].filter(k => f[k]).length;
   if (amount == null || support < 2) return null;
@@ -90,6 +93,7 @@ export function parseLabelled(msg: RawMessage): ParsedTransaction | null {
     reference: f.ref?.split(' ')[0] ?? null,
     counterpartyHint: null,
     bankCategory: f.bankCategory ?? null,
+    breakdown: split?.breakdown ?? null,
     occurredAt: (f.date && parsePkDate(f.date)) || parsePkDate(msg.body) || msg.receivedAt,
     sender: msg.sender,
     source: msg.source,

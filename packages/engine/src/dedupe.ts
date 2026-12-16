@@ -5,7 +5,13 @@ export const SAME_WINDOW_MS = 10 * 60_000;
 export type Comparable = Pick<ParsedTransaction, 'amount' | 'direction' | 'accountHint'> & {
   occurredAt: Date | string;
   reference?: string | null;
+  breakdown?: ParsedTransaction['breakdown'];
 };
+
+const near = (x: number, y: number) => Math.abs(Number(x) - Number(y)) <= 0.005;
+/** Same amount, or one copy shows the payment alone and the other the total with tax/fees. */
+const sameAmount = (a: Comparable, b: Comparable) =>
+  near(a.amount, b.amount) || (!!a.breakdown && near(a.breakdown.base, b.amount)) || (!!b.breakdown && near(b.breakdown.base, a.amount));
 
 const time = (t: Comparable) => (typeof t.occurredAt === 'string' ? Date.parse(t.occurredAt) : t.occurredAt.getTime());
 
@@ -19,14 +25,14 @@ const time = (t: Comparable) => (typeof t.occurredAt === 'string' ? Date.parse(t
  * Used on the phone and on the server so both dedupe identically.
  */
 export function isSameTransaction(a: Comparable, b: Comparable): boolean {
-  if (a.direction !== b.direction || Math.abs(Number(a.amount) - Number(b.amount)) > 0.005) return false;
+  if (a.direction !== b.direction || !sameAmount(a, b)) return false;
   if (a.reference && b.reference) return a.reference.toUpperCase() === b.reference.toUpperCase();
   if (Math.abs(time(a) - time(b)) > SAME_WINDOW_MS) return false;
   return !a.accountHint || !b.accountHint || a.accountHint === b.accountHint;
 }
 
-type Mergeable = Pick<ParsedTransaction, 'confidence' | 'merchant' | 'accountHint' | 'balance' | 'isTransfer'> &
-  Pick<Partial<ParsedTransaction>, 'reference' | 'counterpartyHint'>;
+type Mergeable = Pick<ParsedTransaction, 'amount' | 'confidence' | 'merchant' | 'accountHint' | 'balance' | 'isTransfer'> &
+  Pick<Partial<ParsedTransaction>, 'reference' | 'counterpartyHint' | 'breakdown'>;
 
 /** Prefer the richer copy: higher confidence, then more fields filled in. */
 export function richness(t: Mergeable): number {
@@ -41,8 +47,11 @@ export function richness(t: Mergeable): number {
  */
 export function combineCopies<T extends Mergeable>(a: T, b: T): T {
   const [main, other] = richness(b) > richness(a) ? [b, a] : [a, b];
+  // The copy that itemises tax/fees knows the full deduction.
+  const split = main.breakdown ? main : other.breakdown ? other : null;
   return {
     ...main,
+    ...(split ? { amount: split.amount, breakdown: split.breakdown } : {}),
     merchant: main.merchant ?? other.merchant,
     accountHint: main.accountHint ?? other.accountHint,
     balance: main.balance ?? other.balance,

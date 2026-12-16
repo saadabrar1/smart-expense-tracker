@@ -341,6 +341,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     async updateTransaction(key, e) {
       await store.updateTransactions(prev => prev.map(t => t.key !== key ? t : {
         ...t, amount: e.amount, direction: e.direction, merchant: e.merchant.trim() || null,
+        // A new amount no longer matches the itemised tax/fees.
+        breakdown: e.amount === t.amount ? t.breakdown : null,
         category: e.direction === 'credit' ? 'Income' : e.category, categorizedBy: 'user-rule',
         isTransfer: e.direction === 'debit' && e.category === 'Transfers',
         occurredAt: (e.occurredAt ?? new Date(t.occurredAt)).toISOString(),
