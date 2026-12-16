@@ -109,3 +109,21 @@ test('different accounts or > 10 minutes apart stay separate', () => {
   const c = processBatch([notif(SMS, 'BANKX', 'PKR 500 debited from A/C xx1111 at KFC.', at + 30 * 60_000)]).transactions;
   assert.equal(mergeTransactions([], [...a, ...b, ...c]).length, 3);
 });
+
+test('carrier SMS through the capture pipeline: recharges recorded, free balance and offers skipped', () => {
+  const n = (id: string, title: string, text: string) => ({
+    id, packageName: 'com.google.android.apps.messaging', title, text, postedAt: 0, key: id, whenMs: Date.parse('2026-12-16T10:00:00+05:00'),
+  });
+  const r = processBatch([
+    n('1', 'Jazz', 'Your account has been recharged with Rs.100. Your new balance is Rs.112.40'),
+    n('2', 'Jazz', 'Congratulations! You have received Rs.50 free balance valid for 3 days.'),
+    n('3', 'ZONG', 'Get Monthly bundle for just Rs.999. Dial *6464# to subscribe.'),
+    n('4', 'Telenor', 'You have successfully subscribed to Weekly Easycard. Rs.250 has been deducted from your balance.'),
+  ]);
+  assert.equal(r.transactions.length, 1);
+  assert.equal(r.transactions[0].amount, 100);
+  assert.equal(r.transactions[0].direction, 'debit');
+  assert.equal(r.transactions[0].category, 'Mobile & Internet');
+  assert.equal(r.unparsed.length, 0);
+  assert.deepEqual(r.ackIds, ['1', '2', '3', '4']);
+});

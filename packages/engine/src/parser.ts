@@ -3,6 +3,7 @@ import { parsePkDate } from './dates.ts';
 import { isSameName } from './names.ts';
 import { parseLabelled } from './labelled.ts';
 import { BUILT_IN_TEMPLATES } from './templates.ts';
+import { parseCarrier } from './carriers.ts';
 
 /**
  * Layer 1 — extraction.
@@ -120,6 +121,10 @@ export function parseHeuristic(msg: RawMessage): ParsedTransaction | null {
 export function parseMessage(msg: RawMessage, templates: Template[] = BUILT_IN_TEMPLATES): ParseResult {
   if (OTP_RE.test(msg.body)) return { kind: 'ignored', reason: 'otp' };
   if (!amountRe.test(msg.body)) return { kind: 'ignored', reason: 'not-financial' };
+
+  // Mobile carriers: only real recharges and money-paid packages; their offers and free balance never reach the guessers below.
+  const carrier = parseCarrier(msg);
+  if (carrier) return carrier;
 
   // Known formats first: real alerts often carry marketing footers ("exciting offers…").
   for (const t of templates) {
