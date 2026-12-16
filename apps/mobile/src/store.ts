@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type { Category, UserRules } from '@smart-expense/engine';
+import { learnRule, type Category, type UserRules } from '@smart-expense/engine';
 import { EMPTY_STATE, type SyncState, type UnparsedAlert } from './gmail/sync.ts';
 import type { StoredTransaction } from './transactions.ts';
 
@@ -71,6 +71,26 @@ function update<T, R>(key: string, fallback: T, fn: (prev: T) => { next: T; resu
   return run;
 }
 
+/** Rule key the engine uses for a merchant. */
+export const ruleKey = (merchant: string) => [...learnRule(new Map(), merchant, 'Other').keys()][0];
+
+/**
+ * The phone-only rule list, built on first use: rules saved before it existed are treated as
+ * phone-only when their merchant appears in a Gmail transaction (fail closed).
+ */
+async function ensurePhoneOnlyRules(): Promise<string[]> {
+  const existing = await readJson<string[] | null>(K.phoneOnlyRules, null);
+  if (existing) return existing;
+  const keys = new Set<string>();
+  for (const t of await readJson<StoredTransaction[]>(K.tx, [])) {
+    if (t.source === 'email' && t.merchant?.trim()) keys.add(ruleKey(t.merchant));
+  }
+  return update<string[] | null, string[]>(K.phoneOnlyRules, null, prev => {
+    const next = prev ?? [...keys];
+    return { next, result: next };
+  });
+}
+
 export const store = {
   loadTransactions: () => readJson<StoredTransaction[]>(K.tx, []),
   /** Returns how many transactions were added. */
@@ -112,13 +132,15 @@ export const store = {
   loadCloudSynced: () => readJson<Record<string, string>>(K.cloudSynced, {}),
   updateCloudSynced: (fn: (prev: Record<string, string>) => Record<string, string>) =>
     update<Record<string, string>, void>(K.cloudSynced, {}, prev => ({ next: fn(prev), result: undefined })),
-  loadPhoneOnlyRules: async () => new Set(await readJson<string[]>(K.phoneOnlyRules, [])),
+  loadPhoneOnlyRules: async () => new Set(await ensurePhoneOnlyRules()),
   /** Marks a rule key phone-only (learned from Gmail) or syncable (learned from SMS or a manual entry). */
-  setRulePhoneOnly: (key: string, phoneOnly: boolean) =>
-    update<string[], void>(K.phoneOnlyRules, [], prev => {
+  setRulePhoneOnly: async (key: string, phoneOnly: boolean) => {
+    await ensurePhoneOnlyRules();
+    await update<string[], void>(K.phoneOnlyRules, [], prev => {
       const rest = prev.filter(k => k !== key);
       return { next: phoneOnly ? [...rest, key] : rest, result: undefined };
-    }),
+    });
+  },
   loadCloudPulledAt: () => AsyncStorage.getItem(K.cloudPulledAt),
   saveCloudPulledAt: (iso: string) => AsyncStorage.setItem(K.cloudPulledAt, iso),
 

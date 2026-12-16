@@ -167,7 +167,11 @@ export async function claimLocalData(userId: string): Promise<boolean> {
 
 /** Full sync. Returns true when local data changed and the UI should reload. */
 export async function syncAll(userId: string): Promise<boolean> {
+  // Only sync data that belongs to this account (claimLocalData sets the owner on sign-in).
+  const ownedBy = async () => (await store.loadOwner()) === userId;
+  if (!(await ownedBy())) return false;
   const pulled = await pullTransactions();
+  if (!(await ownedBy())) return pulled > 0;
   await pushTransactions(userId);
   const rulesAdded = await syncRules(userId);
   return pulled > 0 || rulesAdded;

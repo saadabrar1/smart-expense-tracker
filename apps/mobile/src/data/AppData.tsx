@@ -5,7 +5,7 @@ import type { Session } from '@supabase/supabase-js';
 import {
   computeInsight, learnRule, type Category, type CategorizedTransaction, type Direction, type SpendingInsight,
 } from '@smart-expense/engine';
-import { store, DEFAULT_SETTINGS, type Settings } from '../store';
+import { store, ruleKey, DEFAULT_SETTINGS, type Settings } from '../store';
 import { fromStored, mergeTransactions, type StoredTransaction } from '../transactions';
 import type { UnparsedAlert } from '../gmail/sync';
 import { connectGmail as gmailConnect, disconnectGmail as gmailDisconnect, restoreGmail, type ConnectResult } from '../gmail/auth';
@@ -20,10 +20,8 @@ import { claimLocalData, loadProfile, saveProfileSettings, syncAll } from '../cl
 
 /** Saves a merchant → category rule; one learned from a Gmail transaction is kept on the phone only. */
 async function rememberRule(merchant: string, category: Category, fromGmail: boolean) {
-  const rules = learnRule(await store.loadUserRules(), merchant, category);
-  const key = [...learnRule(new Map(), merchant, category).keys()][0];
-  await store.saveUserRules(rules);
-  if (key) await store.setRulePhoneOnly(key, fromGmail);
+  await store.saveUserRules(learnRule(await store.loadUserRules(), merchant, category));
+  await store.setRulePhoneOnly(ruleKey(merchant), fromGmail);
 }
 
 export type AuthResult = { ok: true } | { ok: false; message: string };
