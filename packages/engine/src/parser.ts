@@ -29,15 +29,17 @@ const OTP_RE = /\b(otp|one[-\s]?time\s+pass(word|code)?|verification code|do not
 const CONFIRMED_RE = /\b(debited|credited|spent|paid|deducted|charged|withdrawn|received|transferred|sent)\b/i;
 const PROMO_RE = /\b(offer|discount|cashback offer|win|lucky draw|apply now|click here|sale)\b/i;
 
-const DEBIT_RE = /\b(debited|spent|paid|purchase|withdrawn|withdrawal|sent|transferred to|deducted|charged|levied|imposed|recovered|payment of|money transfer of|transaction type:?\s+debit)\b/i;
-const CREDIT_RE = /\b(credited|received|deposited|refund(ed)?|salary|transferred from|cash ?in)\b/i;
+// "transferred from A/C xx1234" names the user's own account as the source: money left it.
+const OWN_SOURCE = String.raw`transferred from (?:your )?(?:a\/c|acct?|account)`;
+const DEBIT_RE = new RegExp(String.raw`\b(debited|spent|paid|purchase|withdrawn|withdrawal|sent|transferred to|${OWN_SOURCE}|deducted|charged|levied|imposed|recovered|payment of|money transfer of|transaction type:?\s+debit)\b`, 'i');
+const CREDIT_RE = new RegExp(String.raw`\b(credited|received|deposited|refund(ed)?|salary|transferred from(?! (?:your )?(?:a\/c|acct?|account))|cash ?in)\b`, 'i');
 /** A template's transaction-type field that means money came in. */
 const CREDIT_TYPE_RE = /\b(receiv\w*|cash\s?in|credit\w*|deposit\w*|refund\w*|incoming)\b/i;
 const TRANSFER_RE =/\b(own account|self transfer|to your (wallet|account)|wallet top[-\s]?up|top[-\s]?up)\b/i;
 
 const BALANCE_RE = new RegExp(String.raw`(?:avl\.?|available|avail\.?|current|new|remaining)?\s*bal(?:ance)?\.?\s*(?:is|:)?\s*` + AMOUNT, 'i');
 const ACCOUNT_RE = /(?:a\/c|acct?|account|card)\s*(?:no\.?|#)?\s*(?:ending\s*(?:with|in)?\s*)?[x*]*\s*([0-9]{3,4})\b/i;
-const MERCHANT_RE = /\b(?:at|to|from|@)\s+([A-Za-z0-9&'.\- ]{2,40}?)(?=\s+(?:on|via|for|ref|dated|from|using|with|at)\b|[.,;]|\s+\d|$)/i;
+const MERCHANT_RE = /\b(?:at|to|from|@)\s+([A-Za-z0-9&'.\- ]{2,40}?)(?=\s+(?:on|via|for|ref|dated|from|using|with|at|in\s+your)\b|[.,;]|\s+\d|$)/i;
 
 function toNumber(s: string): number {
   return Number(s.replace(/,/g, ''));

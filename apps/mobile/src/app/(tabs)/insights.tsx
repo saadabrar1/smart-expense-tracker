@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type GestureResponderEvent } from 'react-native';
 import { router } from 'expo-router';
 import { useAppData } from '../../data/AppData';
+import { countedSpend, spendCategory } from '@smart-expense/engine';
 import { Card, EmptyState, GLYPHS, Icon, CategoryTile, IconTile, Screen, Segmented, SectionTitle, categoryFg } from '../../ui/kit';
 import { styleFor } from '../../ui/categories';
 import { pkr, type, useTheme } from '../../ui/theme';
@@ -34,8 +35,11 @@ export default function Insights() {
     const from = startOfDay(new Date()).getTime() - (span - 1) * DAY;
     const m = new Map<string, number>();
     for (const x of txs) {
-      if (x.direction !== 'debit' || x.isTransfer || Date.parse(x.occurredAt) < from) continue;
-      m.set(x.category, (m.get(x.category) ?? 0) + x.amount);
+      const spent = countedSpend(x);
+      if (!spent || Date.parse(x.occurredAt) < from) continue;
+      // A transfer's fee/tax is reported as Bank Charges.
+      const c = spendCategory(x);
+      m.set(c, (m.get(c) ?? 0) + spent);
     }
     const total = [...m.values()].reduce((a, b) => a + b, 0);
     return [...m.entries()].map(([category, amount]) => ({ category, amount, share: total ? amount / total : 0 })).sort((a, b) => b.amount - a.amount);

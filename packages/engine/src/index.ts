@@ -10,3 +10,4 @@ export * from './labelled.ts';
 export * from './carriers.ts';
 export * from './banking.ts';
 export * from './charges.ts';
+export * from './transfers.ts';

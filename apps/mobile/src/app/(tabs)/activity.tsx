@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useAppData } from '../../data/AppData';
-import { Card, EmptyState, GLYPHS, Icon, Screen, Segmented, TxRow } from '../../ui/kit';
+import { countedSpend } from '@smart-expense/engine';
+import { Card, EmptyState, GLYPHS, Icon, Screen, Segmented, TxRow, transferNote } from '../../ui/kit';
 import { styleFor } from '../../ui/categories';
 import { RADIUS, pkr, useTheme } from '../../ui/theme';
 import { dayLabel, timeLabel } from '../../insights';
@@ -40,7 +41,7 @@ export default function Activity() {
         out.push((s = { title, month, total: 0, rows: [] }));
       }
       s.rows.push(x);
-      if (x.direction === 'debit' && !x.isTransfer) s.total += x.amount;
+      s.total += countedSpend(x);
     }
     return { sections: out, capped: matches.length > MAX_ROWS };
   }, [txs, filter, query, category]);
@@ -94,7 +95,7 @@ export default function Activity() {
               {s.rows.map((x, i) => (
                 <TxRow
                   key={x.key} tx={x} last={i === s.rows.length - 1}
-                  subtitle={`${x.isTransfer ? 'Transfer, not counted' : styleFor(x.category).short} · ${timeLabel(new Date(x.occurredAt))}`}
+                  subtitle={`${x.isTransfer ? transferNote(x) : styleFor(x.category).short} · ${timeLabel(new Date(x.occurredAt))}`}
                   onPress={() => router.push({ pathname: '/tx/[key]', params: { key: x.key } })}
                 />
               ))}

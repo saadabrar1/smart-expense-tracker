@@ -1,6 +1,6 @@
 import type { StoredTransaction } from './transactions.ts';
 
-import type { Warning } from '@smart-expense/engine';
+import { countedSpend, type Warning } from '@smart-expense/engine';
 
 /** Pure helpers behind the Today and Insights screens (tested under node). */
 
@@ -26,15 +26,16 @@ export function startOfDay(d: Date): Date {
   return x;
 }
 
-/** Spending (debits, transfers excluded) per calendar day for the last `days` days, oldest first. */
-export function dailySpend(txs: Pick<StoredTransaction, 'amount' | 'direction' | 'isTransfer' | 'occurredAt'>[], now: Date, days: number) {
+/** Spending per calendar day for the last `days` days, oldest first (own-account transfers count only their fees). */
+export function dailySpend(txs: Pick<StoredTransaction, 'amount' | 'direction' | 'isTransfer' | 'occurredAt' | 'breakdown'>[], now: Date, days: number) {
   const today = startOfDay(now).getTime();
   const out = Array.from({ length: days }, (_, i) => ({ date: new Date(today - (days - 1 - i) * DAY), total: 0 }));
   for (const t of txs) {
-    if (t.direction !== 'debit' || t.isTransfer) continue;
+    const spent = countedSpend(t);
+    if (!spent) continue;
     const day = startOfDay(new Date(t.occurredAt)).getTime();
     const i = Math.round((day - out[0].date.getTime()) / DAY);
-    if (i >= 0 && i < days) out[i].total += t.amount;
+    if (i >= 0 && i < days) out[i].total += spent;
   }
   return out;
 }

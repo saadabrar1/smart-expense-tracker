@@ -23,6 +23,8 @@ const K = {
   cloudPulledAt: 'set:cloud-pulled-at:v1',
   /** Merchant rule keys learned from Gmail transactions: never uploaded. */
   phoneOnlyRules: 'set:phone-only-rules:v1',
+  /** The signed-in user's name(s), to recognise money sent to / received from themself. */
+  ownNames: 'set:own-names:v1',
 };
 
 export interface Settings {
@@ -125,6 +127,9 @@ export const store = {
 
   /** Wipes everything this app stored on the phone. */
   clearAll: () => AsyncStorage.multiRemove(Object.values(K)),
+
+  loadOwnNames: () => readJson<string[]>(K.ownNames, []),
+  saveOwnNames: (names: string[]) => AsyncStorage.setItem(K.ownNames, JSON.stringify(names)),
 
   loadOwner: () => AsyncStorage.getItem(K.owner),
   saveOwner: (userId: string) => AsyncStorage.setItem(K.owner, userId),

@@ -1,4 +1,5 @@
 import type { CategorizedTransaction } from './types.ts';
+import { countedSpend, spendCategory } from './transfers.ts';
 
 /**
  * Layer 3 — insight & warnings. Plain statistics, no ML needed for the MVP.
@@ -38,12 +39,13 @@ export interface InsightOptions {
   lowRunwayDays?: number;
 }
 
+/** Counts toward spending: expenses, and the fees/taxes on transfers between own accounts. */
 function isSpend(t: CategorizedTransaction): boolean {
-  return t.direction === 'debit' && !t.isTransfer;
+  return countedSpend(t) > 0;
 }
 
 function sum(txs: CategorizedTransaction[]): number {
-  return txs.reduce((s, t) => s + t.amount, 0);
+  return txs.reduce((s, t) => s + countedSpend(t), 0);
 }
 
 function startOfDay(d: Date): number {
@@ -68,7 +70,7 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
 
   const total30 = sum(last30);
   const catMap = new Map<string, number>();
-  for (const t of last30) catMap.set(t.category, (catMap.get(t.category) ?? 0) + t.amount);
+  for (const t of last30) catMap.set(spendCategory(t), (catMap.get(spendCategory(t)) ?? 0) + countedSpend(t));
   const byCategory = [...catMap.entries()]
     .map(([category, amount]) => ({ category, amount, share: total30 ? amount / total30 : 0 }))
     .sort((a, b) => b.amount - a.amount);
@@ -104,8 +106,8 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
   }
   // Category spike: last 7 days vs the previous 23 days' weekly rate.
   for (const { category } of byCategory) {
-    const c7 = sum(last7.filter(t => t.category === category));
-    const prior = sum(last30.filter(t => t.category === category && t.occurredAt.getTime() <= now - 7 * DAY));
+    const c7 = sum(last7.filter(t => spendCategory(t) === category));
+    const prior = sum(last30.filter(t => spendCategory(t) === category && t.occurredAt.getTime() <= now - 7 * DAY));
     const typicalWeek = (prior / 23) * 7;
     if (typicalWeek > 0 && c7 > typicalWeek * 2 && c7 - typicalWeek > 1000) {
       warnings.push({ type: 'category-spike', category, last7: c7, typicalWeek: Math.round(typicalWeek) });

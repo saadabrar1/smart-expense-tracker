@@ -4,7 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Category } from '@smart-expense/engine';
 import { useAppData } from '../../data/AppData';
-import { AppSwitch, CapsuleButton, CategoryGrid, EmptyState, CategoryTile, GLYPHS, SheetHeader, TextButton, TxRow, amountText, categoryFg, displayName, sourceLabel } from '../../ui/kit';
+import { AppSwitch, CapsuleButton, CategoryGrid, EmptyState, CategoryTile, GLYPHS, SheetHeader, TextButton, TxRow, amountText, categoryFg, displayName, sourceLabel, transferNote } from '../../ui/kit';
 import { PICKER_CATEGORIES, styleFor } from '../../ui/categories';
 import { RADIUS, overline, pkr, pkrExact, type, useTheme } from '../../ui/theme';
 import { dayLabel, timeLabel } from '../../insights';
@@ -86,7 +86,7 @@ export default function TransactionDetail() {
           <Text style={{ fontSize: 20, fontWeight: '600', color: t.heading, textAlign: 'center' }}>{name}</Text>
           <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 40, fontWeight: '700', letterSpacing: -0.5, color: tx.direction === 'credit' ? t.income : t.heading }}>{amountText(tx)}</Text>
           <Text style={[type.subhead, { color: t.sec }]}>
-            {dayLabel(when, now)} · {timeLabel(when)}{tx.isTransfer ? ' · Transfer, not counted' : ''}
+            {dayLabel(when, now)} · {timeLabel(when)}{tx.isTransfer ? ` · ${transferNote(tx)}` : ''}
           </Text>
         </View>
         <CapsuleButton label="Edit amount, date or name" kind="tinted" icon={GLYPHS.pencil} onPress={() => router.push({ pathname: '/add', params: { edit: tx.key } })} />

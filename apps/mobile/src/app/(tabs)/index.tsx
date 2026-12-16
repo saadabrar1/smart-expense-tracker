@@ -1,7 +1,8 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAppData } from '../../data/AppData';
-import { Card, CapsuleButton, GLYPHS, Icon, IconTile, Ring, Screen, SectionTitle, TextButton, TxRow } from '../../ui/kit';
+import { countedSpend } from '@smart-expense/engine';
+import { Card, CapsuleButton, GLYPHS, Icon, IconTile, Ring, Screen, SectionTitle, TextButton, TxRow, transferNote } from '../../ui/kit';
 import { styleFor } from '../../ui/categories';
 import { RADIUS, pkr, type, useTheme } from '../../ui/theme';
 import { dayLabel, startOfDay, timeLabel, warningEnabled } from '../../insights';
@@ -24,14 +25,14 @@ export default function Today() {
   const now = new Date();
   const today0 = startOfDay(now).getTime();
   const spentToday = txs
-    .filter(x => x.direction === 'debit' && !x.isTransfer && Date.parse(x.occurredAt) >= today0)
-    .reduce((s, x) => s + x.amount, 0);
+    .filter(x => Date.parse(x.occurredAt) >= today0)
+    .reduce((s, x) => s + countedSpend(x), 0);
   const safe = insight?.safeToSpendPerDay ?? null;
   const pct = safe ? Math.round((spentToday / safe) * 100) : 0;
   const warning = insight?.warnings.find(w => warningEnabled(w, settings.warnings));
   const spent = (from: number) => txs
-    .filter(x => x.direction === 'debit' && !x.isTransfer && Date.parse(x.occurredAt) >= from)
-    .reduce((sum, x) => sum + x.amount, 0);
+    .filter(x => Date.parse(x.occurredAt) >= from)
+    .reduce((sum, x) => sum + countedSpend(x), 0);
   const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
   const spentWeek = spent(today0 - 6 * DAY);
   const spentMonth = spent(monthStart.getTime());
@@ -39,8 +40,8 @@ export default function Today() {
   const prevStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   const prevEnd = new Date(now.getFullYear(), now.getMonth() - 1, Math.min(now.getDate(), new Date(now.getFullYear(), now.getMonth(), 0).getDate()) + 1);
   const spentPrevToDate = txs
-    .filter(x => x.direction === 'debit' && !x.isTransfer && Date.parse(x.occurredAt) >= prevStart.getTime() && Date.parse(x.occurredAt) < prevEnd.getTime())
-    .reduce((sum, x) => sum + x.amount, 0);
+    .filter(x => Date.parse(x.occurredAt) >= prevStart.getTime() && Date.parse(x.occurredAt) < prevEnd.getTime())
+    .reduce((sum, x) => sum + countedSpend(x), 0);
   const prevLabel = `${now.getDate()} ${prevStart.toLocaleDateString('en-GB', { month: 'short' })}`;
   const paceUp = insight && insight.avgDaily30 > 0 ? Math.round((insight.avgDaily7 / insight.avgDaily30 - 1) * 100) : 0;
 
@@ -156,7 +157,7 @@ export default function Today() {
           <Card padded={false}>
             {/* A short glance; the full list is one tab away. */}
             {txs.slice(0, 3).map((x, i, a) => (
-              <TxRow key={x.key} tx={x} last={i === a.length - 1} subtitle={`${x.isTransfer ? 'Transfer' : styleFor(x.category).short} · ${whenLabel(new Date(x.occurredAt), now)}`} onPress={() => openTx(x.key)} />
+              <TxRow key={x.key} tx={x} last={i === a.length - 1} subtitle={`${x.isTransfer ? transferNote(x, true) : styleFor(x.category).short} · ${whenLabel(new Date(x.occurredAt), now)}`} onPress={() => openTx(x.key)} />
             ))}
           </Card>
         </>

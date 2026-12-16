@@ -19,38 +19,56 @@ let running: Promise<DrainResult> | null = null;
  */
 export function drainNotifications(): Promise<DrainResult> {
   running ??= (async () => {
-    const pending = NotificationCapture.getPending();
-    if (!pending.length) return { added: 0, unparsed: 0, gmailSynced: false };
-
-    const userRules = await store.loadUserRules();
-    const batch = processBatch(pending, { gmailConnected: isGmailConnected(), userRules });
-    const transactions = [...batch.transactions];
-    const unparsed = [...batch.unparsed];
-
-    let gmailSynced = false;
-    if (batch.gmailTriggers.length) {
-      try {
-        if (!(await restoreGmail())) throw new Error('Gmail not connected');
-        await runGmailSync(1);
-        gmailSynced = true;
-      } catch {
-        const fallback = processBatch(batch.gmailTriggers, { gmailConnected: false, userRules });
-        transactions.push(...fallback.transactions);
-        unparsed.push(...fallback.unparsed);
-      }
+    // Alerts that arrive while a pass runs (a bank SMS and the wallet's, seconds apart) are taken
+    // by the next pass instead of waiting for the next notification or app open.
+    const total: DrainResult = { added: 0, unparsed: 0, gmailSynced: false };
+    for (let pass = 0; pass < MAX_PASSES; pass++) {
+      const r = await drainOnce();
+      if (!r) break;
+      total.added += r.added;
+      total.unparsed += r.unparsed;
+      total.gmailSynced ||= r.gmailSynced;
     }
-
-    const added = await store.updateTransactions(prev => mergeTransactions(prev, transactions));
-    if (unparsed.length) {
-      await store.addUnparsed(unparsed.map(u => ({
-        id: u.id, source: 'notification' as const, from: u.sender, subject: u.title,
-        text: u.text, receivedAt: u.receivedAt, reason: 'failed',
-      })));
-    }
-    NotificationCapture.ack(batch.ackIds);
-    return { added, unparsed: unparsed.length, gmailSynced };
+    return total;
   })().finally(() => {
     running = null;
   });
   return running;
+}
+
+const MAX_PASSES = 5;
+
+/** One pass over what is queued now; null when the queue is empty. */
+async function drainOnce(): Promise<DrainResult | null> {
+  const pending = NotificationCapture.getPending();
+  if (!pending.length) return null;
+
+  const userRules = await store.loadUserRules();
+  const batch = processBatch(pending, { gmailConnected: isGmailConnected(), userRules });
+  const transactions = [...batch.transactions];
+  const unparsed = [...batch.unparsed];
+
+  let gmailSynced = false;
+  if (batch.gmailTriggers.length) {
+    try {
+      if (!(await restoreGmail())) throw new Error('Gmail not connected');
+      await runGmailSync(1);
+      gmailSynced = true;
+    } catch {
+      const fallback = processBatch(batch.gmailTriggers, { gmailConnected: false, userRules });
+      transactions.push(...fallback.transactions);
+      unparsed.push(...fallback.unparsed);
+    }
+  }
+
+  const ownNames = await store.loadOwnNames();
+  const added = await store.updateTransactions(prev => mergeTransactions(prev, transactions, ownNames));
+  if (unparsed.length) {
+    await store.addUnparsed(unparsed.map(u => ({
+      id: u.id, source: 'notification' as const, from: u.sender, subject: u.title,
+      text: u.text, receivedAt: u.receivedAt, reason: 'failed',
+    })));
+  }
+  NotificationCapture.ack(batch.ackIds);
+  return { added, unparsed: unparsed.length, gmailSynced };
 }

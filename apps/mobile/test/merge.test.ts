@@ -43,3 +43,18 @@ test('merge: without a user choice, the richer copy\'s category still wins', () 
   assert.equal(merged.length, 1);
   assert.equal(merged[0].category, 'Food & Dining');
 });
+
+test('own-account transfer: bank debit and wallet credit arriving in separate batches are paired, fee still counted', async () => {
+  const { parseMessage, categorize, countedSpend } = await import('@smart-expense/engine');
+  const read = (sender: string, body: string, at: string) => {
+    const r = parseMessage({ sender, body, receivedAt: new Date(at), source: 'notification' });
+    assert.equal(r.kind, 'transaction');
+    return categorize((r as { tx: Parameters<typeof categorize>[0] }).tx);
+  };
+  const first = mergeTransactions([], [read('HBL', 'PKR 10,000 transferred to JazzCash 0300xxxx567 from A/C xx1234. Charges PKR 20.', '2026-12-16T05:00:00Z')]);
+  assert.equal(first[0].isTransfer, false);
+  const both = mergeTransactions(first, [read('JazzCash', 'You have received Rs. 10,000 from HBL in your JazzCash account xx4567.', '2026-12-16T05:01:00Z')]);
+  assert.equal(both.length, 2);
+  assert.ok(both.every(t => t.isTransfer && t.category === 'Transfers'));
+  assert.equal(both.reduce((a, t) => a + countedSpend(t), 0), 20);
+});

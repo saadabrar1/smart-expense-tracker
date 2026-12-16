@@ -169,6 +169,13 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         if (cancelled) return;
         if (profile) {
           setAccountName(profile.fullName || session?.user.email || null);
+          // Remember the name for recognising transfers to/from the user, and re-check what's stored.
+          const names = profile.fullName ? [profile.fullName] : [];
+          if (JSON.stringify(names) !== JSON.stringify(await store.loadOwnNames())) {
+            await store.saveOwnNames(names);
+            await store.updateTransactions(prev => mergeTransactions(prev, [], names));
+            await loadLocal();
+          }
           // An account that has been set up keeps its settings across phones; a new one takes this phone's.
           if (profile.settings.onboarded) setSettings(await store.updateSettings(profile.settings));
           else await saveProfileSettings(userId, await store.loadSettings());
@@ -317,7 +324,8 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
           sender: 'manual', source: 'manual', parsedBy: 'manual', confidence: 1,
           category: input.direction === 'credit' ? 'Income' : input.category, categorizedBy: 'user-rule',
         };
-      await store.updateTransactions(prev => mergeTransactions(prev, [tx]));
+      const ownNames = await store.loadOwnNames();
+      await store.updateTransactions(prev => mergeTransactions(prev, [tx], ownNames));
       if (input.merchant.trim() && input.direction === 'debit') {
         await rememberRule(input.merchant, input.category, tx.source === 'email');
       }

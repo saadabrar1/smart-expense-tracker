@@ -41,8 +41,9 @@ async function pullTransactions(): Promise<number> {
     for (const raw of data as (TxRow & { updated_at: string; deleted_at: string | null })[]) {
       if (raw.updated_at > newest) newest = raw.updated_at;
       const here = local.get(raw.client_key);
-      // A local edit not yet pushed wins; the push below sends it.
-      const pendingHere = here && fingerprint(toRow(here)) !== synced[raw.client_key];
+      // A local edit or delete not yet pushed wins; the push below sends it. Synced before but
+      // gone from the phone = deleted here, so it must not be downloaded again.
+      const pendingHere = here ? fingerprint(toRow(here)) !== synced[raw.client_key] : raw.client_key in synced;
       if (raw.deleted_at) {
         if (here && !pendingHere) deletes.add(raw.client_key);
         if (!pendingHere) marks[raw.client_key] = null;

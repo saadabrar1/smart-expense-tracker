@@ -3,7 +3,7 @@ import { Animated, Pressable, ScrollView, StyleSheet, Switch, type LayoutChangeE
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useScrollToTop } from 'expo-router';
 import Svg, { Circle, Path } from 'react-native-svg';
-import type { Category } from '@smart-expense/engine';
+import { countedSpend, type Category } from '@smart-expense/engine';
 import { RADIUS, pkr, type, useTheme, type Theme } from './theme';
 import { styleFor, type CategoryIcon as CategoryIconData, type CategoryStyle } from './categories';
 import type { StoredTransaction } from '../transactions';
@@ -326,6 +326,13 @@ function retone(hex: string, minSat: number, light: number): string {
 /** Category icon colour. The supplied colours are deep; dark mode keeps each hue but makes it bright enough to read. */
 export function categoryFg(s: CategoryStyle, t: Theme): string {
   return t.dark ? retone(s.fg, 0.6, 0.7) : s.fg;
+}
+
+/** How a transfer between own accounts shows in lists: the move isn't counted, its fee/tax is. */
+export function transferNote(tx: Pick<StoredTransaction, 'direction' | 'amount' | 'isTransfer' | 'breakdown'>, short = false): string {
+  const fee = countedSpend(tx);
+  if (fee > 0) return `Transfer · ${pkr(fee)} fee${short ? '' : ' counted'}`;
+  return short ? 'Transfer' : 'Transfer, not counted';
 }
 
 export function sourceLabel(tx: Pick<StoredTransaction, 'source' | 'parsedBy'>): string {

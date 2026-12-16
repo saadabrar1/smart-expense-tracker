@@ -1,4 +1,4 @@
-import { combineCopies, dedupeKey, isSameTransaction, markOwnTransfers, type CategorizedTransaction } from '@smart-expense/engine';
+import { combineCopies, dedupeKey, isSameTransaction, markOwnTransfers, pairOwnTransfers, type CategorizedTransaction } from '@smart-expense/engine';
 
 /** Pure helpers for persisting transactions (Dates ↔ JSON) and merging new ones without duplicates. */
 
@@ -36,10 +36,10 @@ function combine(existing: StoredTransaction, incoming: StoredTransaction): Stor
 
 /**
  * Merge incoming into existing without duplicates (see isSameTransaction): copies of the same
- * transaction are combined (best fields from each), then money sent to the user's own accounts
- * is marked as a transfer. Newest first.
+ * transaction are combined (best fields from each), then moves between the user's own accounts
+ * are marked as transfers on both sides (`ownNames`: the user's name, as banks print it). Newest first.
  */
-export function mergeTransactions(existing: StoredTransaction[], incoming: CategorizedTransaction[]): StoredTransaction[] {
+export function mergeTransactions(existing: StoredTransaction[], incoming: CategorizedTransaction[], ownNames: string[] = []): StoredTransaction[] {
   const out = [...existing];
   for (const t of incoming) {
     const s = toStored(t);
@@ -47,5 +47,5 @@ export function mergeTransactions(existing: StoredTransaction[], incoming: Categ
     if (i === -1) out.push(s);
     else out[i] = combine(out[i], s);
   }
-  return markOwnTransfers(out).map(withTransferCategory).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
+  return pairOwnTransfers(markOwnTransfers(out), ownNames).map(withTransferCategory).sort((a, b) => b.occurredAt.localeCompare(a.occurredAt));
 }

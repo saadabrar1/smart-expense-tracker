@@ -27,7 +27,8 @@ export function runGmailSync(maxPasses = 3): Promise<RunSummary> {
 
     for (let pass = 0; pass < maxPasses; pass++) {
       const r = await syncGmail({ gmail, state, userRules });
-      const added = await store.updateTransactions(prev => mergeTransactions(prev, r.transactions));
+      const ownNames = await store.loadOwnNames();
+      const added = await store.updateTransactions(prev => mergeTransactions(prev, r.transactions, ownNames));
       if (r.unparsed.length) await store.addUnparsed(r.unparsed);
       await store.saveSyncState(r.nextState);
 
