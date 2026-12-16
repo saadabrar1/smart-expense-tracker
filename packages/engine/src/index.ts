@@ -8,3 +8,4 @@ export * from './names.ts';
 export * from './templates.ts';
 export * from './labelled.ts';
 export * from './carriers.ts';
+export * from './banking.ts';

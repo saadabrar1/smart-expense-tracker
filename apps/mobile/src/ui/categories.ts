@@ -4,7 +4,7 @@ import { CATEGORY_GLYPHS as G } from './categoryGlyphs';
 
 /**
  * A category's icon. Spending categories use the supplied filled glyphs (categoryGlyphs.ts);
- * Income and Transfers, which the set doesn't cover, keep a 24×24 stroke arrow.
+ * categories the set doesn't cover (Loans, Fees, Income, Transfers) use a 24×24 stroke icon.
  */
 export interface CategoryIcon { d: string; box: string; filled: boolean }
 
@@ -36,6 +36,9 @@ export const CATEGORY_STYLE: Record<Category, CategoryStyle> = {
   'Entertainment': from('Entertainment', G.entertainment),
   'Rent': from('Rent', G.rent),
   'Cash Withdrawal': from('Cash', G.cash),
+  // Bank building / receipt with a percent sign.
+  'Loans & EMI': { short: 'Loans', icon: stroke('M3 9.5 12 4l9 5.5M5 10v8M10 10v8M14 10v8M19 10v8M3 20h18'), fg: '#3B4A9C', bg: '#E8EBFA' },
+  'Bank Charges': { short: 'Fees', icon: stroke('M6 3h12v18l-3-2-3 2-3-2-3 2V3zM9 15l6-6M9.5 9.5h.01M14.5 14.5h.01'), fg: '#9C2A1F', bg: '#FCE8E5' },
   'Other': from('Other', G.other),
   'Transfers': { short: 'Transfers', icon: stroke('M4 8h15l-3-3M20 16H5l3 3'), fg: '#536071', bg: '#EDEFF1' },
   'Income': { short: 'Income', icon: stroke('M12 4v14M6 12l6 6 6-6'), fg: '#176106', bg: '#E4F5E5' },
@@ -48,5 +51,5 @@ export function styleFor(category: string): CategoryStyle {
 /** Categories offered when adding an expense (most common first). */
 export const PICKER_CATEGORIES: Category[] = [
   'Food & Dining', 'Groceries', 'Clothing', 'Transport', 'Fuel', 'Bills & Utilities', 'Mobile & Internet', 'Shopping',
-  'Health', 'Education', 'Entertainment', 'Rent', 'Cash Withdrawal', 'Other',
+  'Health', 'Education', 'Entertainment', 'Rent', 'Loans & EMI', 'Bank Charges', 'Cash Withdrawal', 'Other',
 ];

@@ -4,6 +4,8 @@ import { isSameName } from './names.ts';
 import { parseLabelled } from './labelled.ts';
 import { BUILT_IN_TEMPLATES } from './templates.ts';
 import { parseCarrier } from './carriers.ts';
+import { applyBankingKind, isPaymentReminder } from './banking.ts';
+import { amountSentence } from './text.ts';
 
 /**
  * Layer 1 — extraction.
@@ -22,9 +24,11 @@ const amountRe = new RegExp(AMOUNT, 'i');
 const amountReGlobal = new RegExp(AMOUNT, 'gi');
 
 const OTP_RE = /\b(otp|one[-\s]?time\s+pass(word|code)?|verification code|do not share|tpin)\b/i;
+/** Money actually moved (past tense), as opposed to an offer to spend. */
+const CONFIRMED_RE = /\b(debited|credited|spent|paid|deducted|charged|withdrawn|received|transferred|sent)\b/i;
 const PROMO_RE = /\b(offer|discount|cashback offer|win|lucky draw|apply now|click here|sale)\b/i;
 
-const DEBIT_RE = /\b(debited|spent|paid|purchase|withdrawn|withdrawal|sent|transferred to|deducted|charged|payment of|money transfer of|transaction type:?\s+debit)\b/i;
+const DEBIT_RE = /\b(debited|spent|paid|purchase|withdrawn|withdrawal|sent|transferred to|deducted|charged|levied|imposed|recovered|payment of|money transfer of|transaction type:?\s+debit)\b/i;
 const CREDIT_RE = /\b(credited|received|deposited|refund(ed)?|salary|transferred from|cash ?in)\b/i;
 /** A template's transaction-type field that means money came in. */
 const CREDIT_TYPE_RE = /\b(receiv\w*|cash\s?in|credit\w*|deposit\w*|refund\w*|incoming)\b/i;
@@ -134,14 +138,20 @@ export function parseMessage(msg: RawMessage, templates: Template[] = BUILT_IN_T
 
   // Any bank's table-style alert ("Total Amount … Merchant Details …"), no template needed.
   const labelled = parseLabelled(msg);
-  if (labelled) return { kind: 'transaction', tx: labelled };
+  if (labelled) return { kind: 'transaction', tx: applyBankingKind(labelled, null) };
 
-  if (PROMO_RE.test(msg.body) && !/\b(debited|credited)\b/i.test(msg.body)) {
+  // "Minimum due PKR 2,250 by 05-Jan": an amount, but no money has moved.
+  if (isPaymentReminder(msg.body)) return { kind: 'ignored', reason: 'not-financial' };
+
+  // Judge the sentence with the amount: "…spent at X. Apply now!" is a purchase with a marketing footer.
+  const main = amountSentence(msg.body);
+  if (PROMO_RE.test(main) ? !/\b(debited|credited)\b/i.test(main) : PROMO_RE.test(msg.body) && !CONFIRMED_RE.test(main)) {
     return { kind: 'ignored', reason: 'promo' };
   }
 
   const tx = parseHeuristic(msg);
-  return tx ? { kind: 'transaction', tx } : { kind: 'ignored', reason: 'failed' };
+  // Loan installments, card payments and bank charges get their real meaning.
+  return tx ? { kind: 'transaction', tx: applyBankingKind(tx, msg.body) } : { kind: 'ignored', reason: 'failed' };
 }
 
 /** Stable key so the same alert arriving via SMS notification AND email is counted once. */

@@ -1,4 +1,5 @@
 import type { ParseResult, RawMessage } from './types.ts';
+import { sentences } from './text.ts';
 
 /**
  * Mobile carrier SMS (Jazz, Zong, Ufone, Telenor).
@@ -79,11 +80,6 @@ const SUBSCRIBED_RE = /\b(?:subscribed|subscription\s+(?:is\s+|was\s+|has\s+been
 const CHARGE_RE = new RegExp(String.raw`\b(?:charged|deducted|charges?|price|fee|cost|paid)\b|\b(?:for|at|of)\s+${NUM}`, 'i');
 const BALANCE_PAID_RE = /\b(?:from|of|using)\s+(?:your\s+)?(?:main\s+|account\s+|current\s+|mobile\s+|airtime\s+)?balance\b|\bbalance\s+(?:deducted|used)\b|\bdeducted\s+from\s+(?:your\s+)?(?:main\s+)?(?:account|balance)\b/i;
 const MONEY_CHANNEL_RE = /\b(?:jazz\s?cash|easy\s?paisa|debit card|credit card|bank (?:account|card)|paid\s+(?:via|through|using|with|by))\b/i;
-
-/** Split into sentences without breaking "Rs. 100" or "Rs.100". */
-function sentences(body: string): string[] {
-  return body.split(/(?<=[.!?])\s+(?=[A-Z*])|\n+/).map(s => s.trim()).filter(Boolean);
-}
 
 function toNumber(s: string): number {
   return Number(s.replace(/,/g, ''));

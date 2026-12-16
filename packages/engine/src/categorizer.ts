@@ -9,7 +9,7 @@ import type { CategorizedTransaction, ParsedTransaction } from './types.ts';
 export const CATEGORIES = [
   'Food & Dining', 'Groceries', 'Clothing', 'Transport', 'Fuel', 'Bills & Utilities',
   'Mobile & Internet', 'Shopping', 'Health', 'Education', 'Entertainment', 'Rent',
-  'Transfers', 'Income', 'Cash Withdrawal', 'Other',
+  'Loans & EMI', 'Bank Charges', 'Transfers', 'Income', 'Cash Withdrawal', 'Other',
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
 
@@ -61,6 +61,11 @@ export function categorize(tx: ParsedTransaction, userRules: UserRules = new Map
   if (merchant) {
     const rule = userRules.get(merchant);
     if (rule) return { ...tx, category: rule, categorizedBy: 'user-rule' };
+  }
+  // Loan installments and bank charges (banking.ts) are known exactly; don't guess from the name.
+  const banking = tx.bankCategory ? categoryFromBanking(tx.bankCategory) : null;
+  if (banking) return { ...tx, category: banking, categorizedBy: 'bank' };
+  if (merchant) {
     for (const [key, cat] of Object.entries(MERCHANTS)) {
       if (merchant.includes(key)) return { ...tx, category: cat, categorizedBy: 'dictionary' };
     }
@@ -72,6 +77,12 @@ export function categorize(tx: ParsedTransaction, userRules: UserRules = new Map
     if (re.test(merchant)) return { ...tx, category: cat, categorizedBy: 'keyword' };
   }
   return { ...tx, category: 'Other', categorizedBy: 'fallback' };
+}
+
+function categoryFromBanking(text: string): Category | null {
+  if (/^loan installment$/i.test(text)) return 'Loans & EMI';
+  if (/^bank charges$/i.test(text)) return 'Bank Charges';
+  return null;
 }
 
 /** Bank / card-network merchant category text (MCC descriptions) → our category. */
