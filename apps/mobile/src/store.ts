@@ -15,6 +15,14 @@ const K = {
   unparsed: 'set:unparsed:v2',
   rules: 'set:user-rules:v1',
   settings: 'set:settings:v1',
+  /** Supabase user id the local data belongs to (null before anyone signed in). */
+  owner: 'set:owner:v1',
+  /** client key → fingerprint of the version last synced, to know what changed or was deleted. */
+  cloudSynced: 'set:cloud-synced:v1',
+  /** Newest server updated_at pulled so far. */
+  cloudPulledAt: 'set:cloud-pulled-at:v1',
+  /** Merchant rule keys learned from Gmail transactions: never uploaded. */
+  phoneOnlyRules: 'set:phone-only-rules:v1',
 };
 
 export interface Settings {
@@ -26,11 +34,6 @@ export interface Settings {
   onboarded: boolean;
   /** The user closed the "set balance & payday" hint on Today. */
   budgetHintHidden: boolean;
-  /**
-   * Who is signed in on this phone. Screens only for now: there is no account server yet, so this is
-   * just the name and email entered at sign-up/login (never a password). null = signed out.
-   */
-  account: { name: string; email: string } | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -39,7 +42,6 @@ export const DEFAULT_SETTINGS: Settings = {
   warnings: { runout: true, pace: true, jump: true, daily: false },
   onboarded: false,
   budgetHintHidden: false,
-  account: null,
 };
 
 const MAX_UNPARSED = 200;
@@ -90,7 +92,11 @@ export const store = {
   removeUnparsed: (id: string) =>
     update<UnparsedAlert[], void>(K.unparsed, [], prev => ({ next: prev.filter(p => p.id !== id), result: undefined })),
 
-  loadSettings: async (): Promise<Settings> => ({ ...DEFAULT_SETTINGS, ...(await readJson<Partial<Settings>>(K.settings, {})) }),
+  loadSettings: async (): Promise<Settings> => {
+    // `account` was a local-only placeholder before real sign-in; drop it if still stored.
+    const { account: _old, ...stored } = await readJson<Partial<Settings> & { account?: unknown }>(K.settings, {});
+    return { ...DEFAULT_SETTINGS, ...stored };
+  },
   updateSettings: (patch: Partial<Settings>) =>
     update<Partial<Settings>, Settings>(K.settings, {}, prev => {
       const next = { ...DEFAULT_SETTINGS, ...prev, ...patch };
@@ -99,6 +105,22 @@ export const store = {
 
   /** Wipes everything this app stored on the phone. */
   clearAll: () => AsyncStorage.multiRemove(Object.values(K)),
+
+  loadOwner: () => AsyncStorage.getItem(K.owner),
+  saveOwner: (userId: string) => AsyncStorage.setItem(K.owner, userId),
+
+  loadCloudSynced: () => readJson<Record<string, string>>(K.cloudSynced, {}),
+  updateCloudSynced: (fn: (prev: Record<string, string>) => Record<string, string>) =>
+    update<Record<string, string>, void>(K.cloudSynced, {}, prev => ({ next: fn(prev), result: undefined })),
+  loadPhoneOnlyRules: async () => new Set(await readJson<string[]>(K.phoneOnlyRules, [])),
+  /** Marks a rule key phone-only (learned from Gmail) or syncable (learned from SMS or a manual entry). */
+  setRulePhoneOnly: (key: string, phoneOnly: boolean) =>
+    update<string[], void>(K.phoneOnlyRules, [], prev => {
+      const rest = prev.filter(k => k !== key);
+      return { next: phoneOnly ? [...rest, key] : rest, result: undefined };
+    }),
+  loadCloudPulledAt: () => AsyncStorage.getItem(K.cloudPulledAt),
+  saveCloudPulledAt: (iso: string) => AsyncStorage.setItem(K.cloudPulledAt, iso),
 
   /** Merchant (normalised) → category, learned from the user's corrections. */
   loadUserRules: async (): Promise<UserRules> => new Map(await readJson<[string, Category][]>(K.rules, [])),

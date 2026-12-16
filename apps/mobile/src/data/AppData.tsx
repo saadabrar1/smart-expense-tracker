@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
+import * as Linking from 'expo-linking';
+import type { Session } from '@supabase/supabase-js';
 import {
   computeInsight, learnRule, type Category, type CategorizedTransaction, type Direction, type SpendingInsight,
 } from '@smart-expense/engine';
@@ -13,6 +15,19 @@ import { NotificationCapture } from '../../modules/notification-capture';
 import { enableBackgroundSync, disableBackgroundSync } from '../background';
 import { transactionFromFix } from '../review/review';
 import { nextPayday } from '../insights';
+import { authMessage, supabase } from '../cloud/supabase';
+import { claimLocalData, loadProfile, saveProfileSettings, syncAll } from '../cloud/sync';
+
+/** Saves a merchant → category rule; one learned from a Gmail transaction is kept on the phone only. */
+async function rememberRule(merchant: string, category: Category, fromGmail: boolean) {
+  const rules = learnRule(await store.loadUserRules(), merchant, category);
+  const key = [...learnRule(new Map(), merchant, category).keys()][0];
+  await store.saveUserRules(rules);
+  if (key) await store.setRulePhoneOnly(key, fromGmail);
+}
+
+export type AuthResult = { ok: true } | { ok: false; message: string };
+export type SignUpResult = AuthResult | { ok: true; needsConfirmation: true };
 
 export interface NewTransaction {
   amount: number;
@@ -29,6 +44,17 @@ export type TransactionEdit = Pick<NewTransaction, 'amount' | 'direction' | 'mer
 
 interface AppDataValue {
   ready: boolean;
+  /** Signed-in Supabase session, or null. */
+  session: Session | null;
+  /** Name from the user's profile (falls back to the email). */
+  accountName: string | null;
+  signIn(email: string, password: string): Promise<AuthResult>;
+  signUp(name: string, email: string, password: string): Promise<SignUpResult>;
+  signOut(): Promise<void>;
+  sendPasswordReset(email: string): Promise<AuthResult>;
+  /** Exchanges the one-time code from an email link (sign-up confirmation or password reset) for a session. */
+  completeEmailLink(code: string): Promise<AuthResult>;
+  setNewPassword(password: string): Promise<AuthResult>;
   txs: StoredTransaction[];
   unparsed: UnparsedAlert[];
   settings: Settings;
@@ -65,6 +91,12 @@ export function useAppData(): AppDataValue {
 
 export function AppDataProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
+  const [session, setSession] = useState<Session | null>(null);
+  const [accountName, setAccountName] = useState<string | null>(null);
+  const userId = session?.user.id ?? null;
+  const userIdRef = useRef<string | null>(null);
+  userIdRef.current = userId;
   const [txs, setTxs] = useState<StoredTransaction[]>([]);
   const [unparsed, setUnparsed] = useState<UnparsedAlert[]>([]);
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
@@ -80,12 +112,77 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     toastTimer.current = setTimeout(() => setToast(null), 2000);
   }, []);
 
-  const reload = useCallback(async () => {
+  const loadLocal = useCallback(async () => {
     const [t, u, s] = await Promise.all([store.loadTransactions(), store.loadUnparsed(), store.loadSettings()]);
     setTxs(t);
     setUnparsed(u);
     setSettings(s);
   }, []);
+
+  // Cloud sync: one at a time; a request while one runs queues exactly one more.
+  const syncRunning = useRef(false);
+  const syncQueued = useRef(false);
+  const syncTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const runCloudSync = useCallback(async () => {
+    const uid = userIdRef.current;
+    if (!uid) return;
+    if (syncRunning.current) { syncQueued.current = true; return; }
+    syncRunning.current = true;
+    try {
+      if (await syncAll(uid)) await loadLocal();
+    } catch (e) {
+      // Offline or a server hiccup: everything stays on the phone and the next sync catches up.
+      console.warn('[cloud] sync failed:', authMessage(e));
+    } finally {
+      syncRunning.current = false;
+      if (syncQueued.current) { syncQueued.current = false; runCloudSync(); }
+    }
+  }, [loadLocal]);
+  const scheduleSync = useCallback(() => {
+    if (!userIdRef.current) return;
+    if (syncTimer.current) clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(runCloudSync, 1500);
+  }, [runCloudSync]);
+
+  /** Re-read local data, then sync any change to the cloud shortly after. */
+  const reload = useCallback(async () => {
+    await loadLocal();
+    scheduleSync();
+  }, [loadLocal, scheduleSync]);
+
+  // Session: restore at start, then follow sign-in / sign-out / token refresh.
+  useEffect(() => {
+    supabase.auth.getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => setSession(null))
+      .finally(() => setAuthReady(true));
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    return () => sub.subscription.unsubscribe();
+  }, []);
+
+  // A user signed in on this phone: make local data theirs, bring in their profile, then sync.
+  useEffect(() => {
+    if (!userId) { setAccountName(null); return; }
+    let cancelled = false;
+    (async () => {
+      if (await claimLocalData(userId)) await loadLocal();
+      try {
+        const profile = await loadProfile();
+        if (cancelled) return;
+        if (profile) {
+          setAccountName(profile.fullName || session?.user.email || null);
+          // An account that has been set up keeps its settings across phones; a new one takes this phone's.
+          if (profile.settings.onboarded) setSettings(await store.updateSettings(profile.settings));
+          else await saveProfileSettings(userId, await store.loadSettings());
+        }
+      } catch (e) {
+        console.warn('[cloud] profile:', authMessage(e));
+      }
+      if (!cancelled) runCloudSync();
+    })();
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [userId]);
 
   const syncGmail = useCallback(async () => {
     setSyncing(true);
@@ -127,7 +224,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       }
     })();
     const appState = AppState.addEventListener('change', s => {
-      if (s === 'active') refreshNotifications();
+      if (s === 'active') { refreshNotifications(); scheduleSync(); }
     });
     const captured = NotificationCapture.addCapturedListener(() => {
       refreshNotifications();
@@ -137,7 +234,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       appState.remove();
       captured.remove();
     };
-  }, [reload, refreshNotifications, syncGmail]);
+  }, [reload, refreshNotifications, syncGmail, scheduleSync]);
 
   const payday = useMemo(() => nextPayday(settings.paydayDay, new Date()), [settings.paydayDay]);
   const insight = useMemo(
@@ -146,9 +243,48 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   );
 
   const value: AppDataValue = {
-    ready, txs, unparsed, settings, insight, payday, gmailEmail, syncing, toast,
+    ready: ready && authReady, session, accountName, txs, unparsed, settings, insight, payday, gmailEmail, syncing, toast,
     notifAvailable: NotificationCapture.isAvailable, notifAccess,
     showToast, reload, syncGmail,
+
+    async signIn(email, password) {
+      const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      return error ? { ok: false, message: authMessage(error) } : { ok: true };
+    },
+
+    async signUp(name, email, password) {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim().toLowerCase(), password,
+        options: { data: { full_name: name.trim() }, emailRedirectTo: Linking.createURL('/auth-callback') },
+      });
+      if (error) return { ok: false, message: authMessage(error) };
+      // With email confirmation on, an address that's already registered comes back with no identities.
+      if (data.user && !data.user.identities?.length) return { ok: false, message: authMessage('already registered') };
+      return data.session ? { ok: true } : { ok: true, needsConfirmation: true };
+    },
+
+    async signOut() {
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+      await runCloudSync();
+      await supabase.auth.signOut().catch(() => undefined);
+    },
+
+    async sendPasswordReset(email) {
+      const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+        redirectTo: Linking.createURL('/reset-password'),
+      });
+      return error ? { ok: false, message: authMessage(error) } : { ok: true };
+    },
+
+    async completeEmailLink(code) {
+      const { error } = await supabase.auth.exchangeCodeForSession(code);
+      return error ? { ok: false, message: authMessage(error) } : { ok: true };
+    },
+
+    async setNewPassword(password) {
+      const { error } = await supabase.auth.updateUser({ password });
+      return error ? { ok: false, message: authMessage(error) } : { ok: true };
+    },
 
     async connectGmail() {
       const r = await gmailConnect();
@@ -185,7 +321,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         };
       await store.updateTransactions(prev => mergeTransactions(prev, [tx]));
       if (input.merchant.trim() && input.direction === 'debit') {
-        await store.saveUserRules(learnRule(await store.loadUserRules(), input.merchant, input.category));
+        await rememberRule(input.merchant, input.category, tx.source === 'email');
       }
       if (alert) await store.removeUnparsed(alert.id);
       await reload();
@@ -199,7 +335,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         return t.key === key || sameMerchant ? { ...t, category, categorizedBy: 'user-rule', isTransfer: category === 'Transfers' } : t;
       }));
       if (always && target?.merchant) {
-        await store.saveUserRules(learnRule(await store.loadUserRules(), target.merchant, category));
+        await rememberRule(target.merchant, category, target.source === 'email');
       }
       await reload();
     },
@@ -225,10 +361,14 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     },
 
     async updateSettings(patch) {
-      setSettings(await store.updateSettings(patch));
+      const next = await store.updateSettings(patch);
+      setSettings(next);
+      if (userId) saveProfileSettings(userId, next).catch(e => console.warn('[cloud] settings:', authMessage(e)));
     },
 
     async clearAll() {
+      // Removes this phone's copy and signs out; the account's cloud data stays.
+      await supabase.auth.signOut().catch(() => undefined);
       await disableBackgroundSync();
       await gmailDisconnect().catch(() => undefined);
       NotificationCapture.clear();

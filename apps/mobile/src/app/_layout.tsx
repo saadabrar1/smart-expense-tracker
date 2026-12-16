@@ -18,8 +18,8 @@ export default function RootLayout() {
 
 function RootStack() {
   const t = useTheme();
-  const { ready, settings } = useAppData();
-  const signedIn = !!settings.account;
+  const { ready, session } = useAppData();
+  const signedIn = !!session;
   const sheet = {
     presentation: 'formSheet' as const,
     sheetGrabberVisible: true,
@@ -32,6 +32,9 @@ function RootStack() {
   return (
     <>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg } }}>
+        {/* Opened from email links, signed in or not. */}
+        <Stack.Screen name="auth-callback" options={{ animation: 'fade' }} />
+        <Stack.Screen name="reset-password" options={{ animation: 'fade' }} />
         {/* Signed out: only Login and Sign-up exist. Signing in or out swaps the whole stack. */}
         <Stack.Protected guard={!signedIn}>
           <Stack.Screen name="login" options={{ animation: 'fade' }} />

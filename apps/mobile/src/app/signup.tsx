@@ -6,13 +6,13 @@ import { GLYPHS, Icon } from '../ui/kit';
 import { AuthButton, AuthField, AuthScreen, AuthTitle, Brand, EMAIL_RE, GoogleButton, MIN_PASSWORD, OrDivider, SwitchLink } from '../ui/auth';
 import { useTheme } from '../ui/theme';
 
-/**
- * Create an account. Screens only for now: the name and email are kept on this phone so the app
- * can greet you; the password is checked here and never stored or sent.
- */
+/** Create a SpendWise (Supabase) account. The name goes into the user's profile. */
 export default function SignUp() {
   const t = useTheme();
-  const { updateSettings, showToast } = useAppData();
+  const { signUp, showToast } = useAppData();
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -33,14 +33,32 @@ export default function SignUp() {
 
   const submit = async () => {
     setTried(true);
-    if (Object.values(errors).some(Boolean)) return;
-    await updateSettings({ account: { name: name.trim(), email: email.trim().toLowerCase() } });
+    setFormError(null);
+    if (Object.values(errors).some(Boolean) || busy) return;
+    setBusy(true);
+    const r = await signUp(name, email, password);
+    setBusy(false);
+    if (!r.ok) setFormError(r.message);
+    else if ('needsConfirmation' in r) setSentTo(email.trim().toLowerCase());
+    // Otherwise the account is live and the stack's guard opens the app.
   };
 
   const docLink = (label: string) => (
     <Text accessibilityRole="link" onPress={() => showToast(`${label} isn't published yet`)}
       style={{ color: t.accent, fontWeight: '600', textDecorationLine: 'underline' }}>{label}</Text>
   );
+
+  if (sentTo) {
+    return (
+      <AuthScreen>
+        <Brand />
+        <View style={{ gap: 20, marginTop: 24 }}>
+          <AuthTitle title="Check your email" sub={`We sent a link to ${sentTo}. Open it on this phone to confirm your account.`} />
+          <AuthButton label="Go to Log in" onPress={() => router.replace('/login')} />
+        </View>
+      </AuthScreen>
+    );
+  }
 
   return (
     <AuthScreen>
@@ -87,7 +105,8 @@ export default function SignUp() {
         {tried && errors.agreed ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 13, color: t.danger }}>{errors.agreed}</Text> : null}
       </View>
 
-      <AuthButton label="Create account" onPress={submit} />
+      {formError ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: t.danger }}>{formError}</Text> : null}
+      <AuthButton label={busy ? 'Creating account…' : 'Create account'} onPress={submit} busy={busy} />
       <OrDivider />
       <GoogleButton onPress={() => showToast('Google sign-in comes with online accounts')} />
       <SwitchLink prompt="Already have an account?" action="Log in" onPress={() => router.replace('/login')} />

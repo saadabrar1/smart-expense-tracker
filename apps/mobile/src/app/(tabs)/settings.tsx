@@ -110,7 +110,12 @@ export default function SettingsScreen() {
 
   const onExport = async () => {
     if (!d.txs.length) { d.showToast('Nothing to export yet'); return; }
-    const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+    // Merchant text comes from bank messages: a leading = + - @ (or tab/CR) would run as a spreadsheet
+    // formula, so such cells get a ' prefix that keeps them plain text.
+    const esc = (raw: string) => {
+      const v = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+      return /[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+    };
     const lines = ['Date,Merchant,Category,Direction,Amount (PKR),Source'].concat(
       d.txs.map(x => [x.occurredAt, x.merchant ?? '', x.category, x.direction, String(x.amount), x.source].map(esc).join(',')),
     );
@@ -118,22 +123,22 @@ export default function SettingsScreen() {
   };
 
   const onLogOut = () =>
-    Alert.alert('Log out?', 'Your transactions stay on this phone. Log in again to see them.', [
+    Alert.alert('Log out?', 'Your data is saved to your account. Log in again to see it.', [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Log out', style: 'destructive', onPress: () => d.updateSettings({ account: null }) },
+      { text: 'Log out', style: 'destructive', onPress: () => { d.signOut(); } },
     ]);
 
   const onDeleteAll = () =>
-    Alert.alert('Delete all data on this phone?', 'Transactions, settings and Gmail connection are removed. This cannot be undone.', [
+    Alert.alert('Delete all data on this phone?', "Removes this phone's transactions, settings and Gmail connection, and logs you out. What's saved to your account stays; Gmail transactions are only on this phone and can't be recovered.", [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Delete', style: 'destructive', onPress: async () => { await d.clearAll(); d.showToast('All data deleted'); } },
     ]);
 
   return (
     <Screen title="Settings">
-      {s.account ? (
-        <Group title="Account">
-          <Row icon={GLYPHS.user} fg={t.accent} bg={t.accentTint} label={s.account.name} sub={s.account.email} />
+      {d.session ? (
+        <Group title="Account" footer="Synced to your account, except Gmail transactions, which stay on this phone.">
+          <Row icon={GLYPHS.user} fg={t.accent} bg={t.accentTint} label={d.accountName ?? d.session.user.email ?? 'Your account'} sub={d.session.user.email} />
           <Row icon={GLYPHS.logout} fg={t.danger} bg={t.dangerBg} label="Log out" destructive last onPress={onLogOut} />
         </Group>
       ) : null}
@@ -163,7 +168,7 @@ export default function SettingsScreen() {
         <Row icon={GLYPHS.clock} fg={t.blue} bg={t.blueBg} label="Daily summary" sub="Every day at 9 pm" right={sw('daily')} last />
       </Group>
 
-      <Group title="Data" footer="Delete removes transactions, settings and the Gmail connection. This can't be undone.">
+      <Group title="Data" footer="Delete clears this phone and logs you out. Data saved to your account stays.">
         <Row icon={GLYPHS.download} fg={t.accent} bg={t.accentTint} label="Export transactions" sub="Shares them as CSV text for a spreadsheet" onPress={onExport} />
         {/* An action rather than a page, so no chevron. */}
         <Row icon={GLYPHS.trash} fg={t.danger} bg={t.dangerBg} label="Delete all data on this phone" destructive last onPress={onDeleteAll} />
