@@ -46,12 +46,20 @@ export default function Today() {
   const paceUp = insight && insight.avgDaily30 > 0 ? Math.round((insight.avgDaily7 / insight.avgDaily30 - 1) * 100) : 0;
 
   const addButton = (
-    <Pressable
-      accessibilityRole="button" accessibilityLabel="Add expense" onPress={() => router.push('/add')}
-      style={({ pressed }) => ({ width: 48, height: 48, borderRadius: RADIUS.pill, backgroundColor: t.accentFill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
-    >
-      <Icon d={GLYPHS.plus} size={24} color="#FFFFFF" strokeWidth={2.5} />
-    </Pressable>
+    <View style={{ flexDirection: 'row', gap: 10 }}>
+      <Pressable
+        accessibilityRole="button" accessibilityLabel="Add by voice" onPress={() => router.push('/voice')}
+        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: RADIUS.pill, backgroundColor: t.accentTint, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+      >
+        <Icon d={GLYPHS.mic} size={24} color={t.accent} strokeWidth={2.2} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button" accessibilityLabel="Add expense" onPress={() => router.push('/add')}
+        style={({ pressed }) => ({ width: 48, height: 48, borderRadius: RADIUS.pill, backgroundColor: t.accentFill, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.8 : 1 })}
+      >
+        <Icon d={GLYPHS.plus} size={24} color="#FFFFFF" strokeWidth={2.5} />
+      </Pressable>
+    </View>
   );
 
   return (

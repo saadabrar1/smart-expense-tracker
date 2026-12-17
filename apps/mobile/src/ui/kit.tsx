@@ -18,6 +18,7 @@ export function Icon({ d, size = 20, color, strokeWidth = 2 }: { d: string; size
 
 export const GLYPHS = {
   plus: 'M12 5v14M5 12h14',
+  mic: 'M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM19 11a7 7 0 0 1-14 0M12 18v3',
   chevron: 'M9 6l6 6-6 6',
   back: 'M15 6l-6 6 6 6',
   arrowLeft: 'M19 12H5M11 6l-6 6 6 6',

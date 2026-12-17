@@ -10,6 +10,7 @@ import { RADIUS, overline, useTheme } from '../ui/theme';
 import { validateFix } from '../review/review';
 import { pressKey } from '../keypad';
 import { dayLabel, startOfDay } from '../insights';
+import { markVoiceEditSaved } from '../voiceEdits';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '.', '0', 'del'] as const;
 const DAY = 86_400_000;
@@ -23,16 +24,17 @@ const daysAgo = (d: Date, now: Date) => Math.round((startOfDay(now).getTime() - 
 export default function AddExpense() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const params = useLocalSearchParams<{ alert?: string; amount?: string; direction?: Direction; edit?: string }>();
+  // merchant/category/days: a voice entry the user chose to edit before saving.
+  const params = useLocalSearchParams<{ alert?: string; amount?: string; direction?: Direction; edit?: string; merchant?: string; category?: Category; days?: string; voiceItem?: string }>();
   const { txs, addTransaction, updateTransaction, showToast } = useAppData();
   const editing = params.edit ? txs.find(x => x.key === params.edit) : undefined;
   const now = new Date();
 
   const [amount, setAmount] = useState(editing ? String(editing.amount) : params.amount ?? '');
   const [direction, setDirection] = useState<Direction>(editing?.direction ?? params.direction ?? 'debit');
-  const [merchant, setMerchant] = useState(editing?.merchant ?? '');
-  const [category, setCategory] = useState<Category>((editing?.category as Category) ?? (params.alert ? 'Other' : 'Food & Dining'));
-  const [offset, setOffset] = useState(editing ? daysAgo(new Date(editing.occurredAt), now) : 0);
+  const [merchant, setMerchant] = useState(editing?.merchant ?? params.merchant ?? '');
+  const [category, setCategory] = useState<Category>((editing?.category as Category) ?? params.category ?? (params.alert ? 'Other' : 'Food & Dining'));
+  const [offset, setOffset] = useState(editing ? daysAgo(new Date(editing.occurredAt), now) : Number(params.days) || 0);
   const [saving, setSaving] = useState(false);
   const [earlier, setEarlier] = useState(false);
   const revealDate = useRevealSelected();
@@ -63,6 +65,7 @@ export default function AddExpense() {
       } else {
         await addTransaction({ amount: value, direction, merchant, category, fromAlertId: params.alert, occurredAt: offset ? occurredAt() : undefined });
         showToast(`Added ${display}`);
+        if (params.voiceItem) markVoiceEditSaved(params.voiceItem);
       }
       router.back();
     } finally {

@@ -25,6 +25,8 @@ const K = {
   phoneOnlyRules: 'set:phone-only-rules:v1',
   /** The signed-in user's name(s), to recognise money sent to / received from themself. */
   ownNames: 'set:own-names:v1',
+  /** The language last used for voice entry. */
+  voiceLang: 'set:voice-lang:v1',
 };
 
 export interface Settings {
@@ -127,6 +129,9 @@ export const store = {
 
   /** Wipes everything this app stored on the phone. */
   clearAll: () => AsyncStorage.multiRemove(Object.values(K)),
+
+  loadVoiceLang: () => AsyncStorage.getItem(K.voiceLang),
+  saveVoiceLang: (lang: string) => AsyncStorage.setItem(K.voiceLang, lang),
 
   loadOwnNames: () => readJson<string[]>(K.ownNames, []),
   saveOwnNames: (names: string[]) => AsyncStorage.setItem(K.ownNames, JSON.stringify(names)),

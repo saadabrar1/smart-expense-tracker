@@ -31,7 +31,14 @@
         }
       ],
       "expo-background-task",
-      "expo-router"
+      "expo-router",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SpendWise uses the microphone when you add an expense by voice.",
+          "speechRecognitionPermission": "SpendWise turns what you say into an expense for you to confirm."
+        }
+      ]
     ],
     "scheme": "smartexpense",
     "extra": {

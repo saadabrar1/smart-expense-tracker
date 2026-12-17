@@ -43,6 +43,7 @@ function RootStack() {
         <Stack.Protected guard={signedIn}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="add" options={sheet} />
+          <Stack.Screen name="voice" options={sheet} />
           <Stack.Screen name="tx/[key]" options={sheet} />
           <Stack.Screen name="review" options={sheet} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
