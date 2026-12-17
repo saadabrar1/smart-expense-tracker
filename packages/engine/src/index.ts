@@ -12,3 +12,4 @@ export * from './banking.ts';
 export * from './charges.ts';
 export * from './transfers.ts';
 export * from './voice.ts';
+export * from './personal.ts';

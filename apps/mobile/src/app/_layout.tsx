@@ -1,10 +1,36 @@
 import '../background'; // defines the background task at module scope
-import { Stack } from 'expo-router';
+import { useEffect } from 'react';
+import { Stack, router, type ErrorBoundaryProps } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 import { StatusBar } from 'expo-status-bar';
 import { Text, View } from 'react-native';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { AppDataProvider, useAppData } from '../data/AppData';
-import { useTheme } from '../ui/theme';
+import { type, useTheme } from '../ui/theme';
+import { CapsuleButton } from '../ui/kit';
+import { setupNotifications } from '../alerts/notify';
+
+setupNotifications();
+
+/** Notification taps already acted on: the last response stays readable after it is handled. */
+const handledTaps = new Set<string>();
+
+/**
+ * Shown instead of a blank or closed app when a screen throws while rendering. Your data is on
+ * the phone and untouched; "Try again" re-renders. Only the error is logged, never transaction text.
+ */
+export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
+  const t = useTheme();
+  useEffect(() => { console.error('[crash]', error.name, error.message); }, [error]);
+  return (
+    <View style={{ flex: 1, backgroundColor: t.bg, justifyContent: 'center', padding: 24, gap: 12 }}>
+      <StatusBar style="auto" />
+      <Text accessibilityRole="header" style={{ fontSize: 24, fontWeight: '700', color: t.heading }}>Something went wrong</Text>
+      <Text style={[type.body, { color: t.sec, lineHeight: 24 }]}>Your transactions are safe on this phone. Try again, and if it keeps happening, restart the app.</Text>
+      <View style={{ marginTop: 12 }}><CapsuleButton label="Try again" onPress={retry} /></View>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   return (
@@ -27,6 +53,23 @@ function RootStack() {
     sheetCornerRadius: 14,
     contentStyle: { backgroundColor: t.sheet },
   };
+  // A tapped alert notification opens its screen (also when it started the app).
+  useEffect(() => {
+    if (!ready || !signedIn) return;
+    const open = (r: Notifications.NotificationResponse | null) => {
+      if (!r) return;
+      const id = `${r.notification.request.identifier}|${r.notification.date}`;
+      if (handledTaps.has(id)) return;
+      handledTaps.add(id);
+      const url = r.notification.request.content.data?.url;
+      // navigate, not push: an alert for the screen already open must not stack a second copy.
+      if (typeof url === 'string' && url.startsWith('/')) router.navigate(url as never);
+    };
+    open(Notifications.getLastNotificationResponse());
+    Notifications.clearLastNotificationResponse();
+    const sub = Notifications.addNotificationResponseReceivedListener(open);
+    return () => sub.remove();
+  }, [ready, signedIn]);
   // Until stored settings load we don't know if anyone is signed in; a blank screen avoids flashing Login.
   if (!ready) return <View style={{ flex: 1, backgroundColor: t.bg }} />;
   return (
@@ -46,6 +89,11 @@ function RootStack() {
           <Stack.Screen name="voice" options={sheet} />
           <Stack.Screen name="tx/[key]" options={sheet} />
           <Stack.Screen name="review" options={sheet} />
+          <Stack.Screen name="budgets" options={sheet} />
+          <Stack.Screen name="goals" options={sheet} />
+          <Stack.Screen name="personalize" options={sheet} />
+          <Stack.Screen name="notif-access" options={sheet} />
+          <Stack.Screen name="paste" options={sheet} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         </Stack.Protected>
       </Stack>

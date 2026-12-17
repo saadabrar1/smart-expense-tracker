@@ -6,6 +6,7 @@ import type { Category } from '@smart-expense/engine';
 import { useAppData } from '../../data/AppData';
 import { AppSwitch, CapsuleButton, CategoryGrid, EmptyState, CategoryTile, GLYPHS, SheetHeader, TextButton, TxRow, amountText, categoryFg, displayName, sourceLabel, transferNote } from '../../ui/kit';
 import { PICKER_CATEGORIES, styleFor } from '../../ui/categories';
+import { pickerOrder } from '../../personal';
 import { RADIUS, overline, pkr, pkrExact, type, useTheme } from '../../ui/theme';
 import { dayLabel, timeLabel } from '../../insights';
 
@@ -16,7 +17,7 @@ export default function TransactionDetail() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { key } = useLocalSearchParams<{ key: string }>();
-  const { txs, setCategory, deleteTransaction, showToast } = useAppData();
+  const { txs, settings, setCategory, deleteTransaction, showToast } = useAppData();
   const tx = txs.find(x => x.key === key);
   const [always, setAlways] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -136,7 +137,7 @@ export default function TransactionDetail() {
               </View>
             ) : null}
           </View>
-          {picking ? <CategoryGrid categories={ALL} value={tx.category} onChange={pick} /> : null}
+          {picking ? <CategoryGrid categories={pickerOrder(ALL, txs, settings.hiddenCategories, new Date(), tx.category)} value={tx.category} onChange={pick} /> : null}
         </View>
 
         {others.length ? (

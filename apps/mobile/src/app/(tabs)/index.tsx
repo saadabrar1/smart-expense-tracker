@@ -1,7 +1,10 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { useMemo } from 'react';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { useAppData } from '../../data/AppData';
-import { countedSpend } from '@smart-expense/engine';
+import { budgetProgress, countedSpend, describeAlert, findUpcoming, goalProgress, suggestBudgets } from '@smart-expense/engine';
+import { alertRoute } from '../../personal';
+import { ProgressBar, budgetColor } from '../../ui/list';
 import { Card, CapsuleButton, GLYPHS, Icon, IconTile, Ring, Screen, SectionTitle, TextButton, TxRow, transferNote } from '../../ui/kit';
 import { styleFor } from '../../ui/categories';
 import { RADIUS, pkr, type, useTheme } from '../../ui/theme';
@@ -21,7 +24,7 @@ function whenLabel(d: Date, now: Date): string {
 
 export default function Today() {
   const t = useTheme();
-  const { txs, unparsed, insight, settings, updateSettings } = useAppData();
+  const { txs, unparsed, insight, alerts, settings, updateSettings, showToast } = useAppData();
   const now = new Date();
   const today0 = startOfDay(now).getTime();
   const spentToday = txs
@@ -44,6 +47,23 @@ export default function Today() {
     .reduce((sum, x) => sum + countedSpend(x), 0);
   const prevLabel = `${now.getDate()} ${prevStart.toLocaleDateString('en-GB', { month: 'short' })}`;
   const paceUp = insight && insight.avgDaily30 > 0 ? Math.round((insight.avgDaily7 / insight.avgDaily30 - 1) * 100) : 0;
+
+  const home = settings.home;
+  const topAlert = alerts[0];
+  const budgets = budgetProgress(txs, settings.budgets, now, settings.alerts.budgetAt);
+  const overall = budgets.find(b => b.category === null);
+  // Categories needing attention first, then the fullest.
+  const catBudgets = budgets.filter(b => b.category).sort((a, b) => (b.state !== 'ok' ? 1 : 0) - (a.state !== 'ok' ? 1 : 0) || b.share - a.share).slice(0, 3);
+  const suggestion = useMemo(() => (budgets.length ? null : suggestBudgets(txs, new Date())), [txs, budgets.length]);
+  const muted = new Set(settings.mutedPayees);
+  const upcoming = useMemo(() => findUpcoming(txs, new Date(), 14), [txs]).filter(p => !muted.has(p.id)).slice(0, 3);
+  const savingsGoals = settings.goals.slice(0, 2);
+  const onPayment = (p: (typeof upcoming)[number]) =>
+    Alert.alert(p.merchant, `Usually ${pkr(p.amount)}, paid around the same date each month for ${p.months} months.`, [
+      { text: 'Close', style: 'cancel' },
+      { text: 'Stop reminding me', onPress: () => { updateSettings({ mutedPayees: [...settings.mutedPayees, p.id] }); showToast('Reminders off for ' + p.merchant); } },
+    ]);
+  const dueLabel = (d: number) => (d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `In ${d} days`);
 
   const addButton = (
     <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -108,6 +128,26 @@ export default function Today() {
         ) : null}
       </View>
 
+      {/* The most urgent personal alert: budget, payment, unusual expense or goal. */}
+      {topAlert ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push(alertRoute(topAlert) as never)} style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.cardEdge,
+          backgroundColor: pressed ? t.fill : t.card,
+        })}>
+          <IconTile
+            d={topAlert.kind === 'upcoming' ? GLYPHS.calendar : topAlert.kind === 'goal' ? GLYPHS.trendUp : topAlert.kind === 'unusual' ? GLYPHS.search : GLYPHS.wallet}
+            fg={topAlert.kind === 'budget' && topAlert.budget.state === 'over' ? t.danger : t.warn}
+            bg={topAlert.kind === 'budget' && topAlert.budget.state === 'over' ? t.dangerBg : t.warnBg} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: t.label }}>{describeAlert(topAlert).title}</Text>
+            <Text style={[type.footnote, { color: t.sec, lineHeight: 18 }]}>
+              {describeAlert(topAlert).body}{alerts.length > 1 ? ` · ${alerts.length - 1} more alert${alerts.length === 2 ? '' : 's'} below` : ''}
+            </Text>
+          </View>
+          <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.5} />
+        </Pressable>
+      ) : null}
+
       {/* Top warning as a short headline; the full explanation is on Insights. */}
       {warning ? (
         <Pressable accessibilityRole="button" accessibilityHint="Opens Insights" onPress={() => router.push('/insights')} style={({ pressed }) => ({
@@ -142,7 +182,104 @@ export default function Today() {
         </Pressable>
       ) : null}
 
-      {insight ? (
+      {home.budget && overall ? (
+        <Pressable accessibilityRole="button" accessibilityHint="Opens Budgets" onPress={() => router.push('/budgets')}>
+          <Card style={{ gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={[type.subhead, { color: t.sec }]}>{now.toLocaleDateString('en-GB', { month: 'long' })} budget</Text>
+              <Text style={[type.footnote, { color: overall.state === 'over' ? t.danger : t.sec, fontWeight: '600' }]}>
+                {overall.state === 'over' ? `${pkr(overall.spent - overall.limit)} over` : `${pkr(overall.left)} left`}
+              </Text>
+            </View>
+            <Text adjustsFontSizeToFit numberOfLines={1} style={{ fontSize: 22, fontWeight: '700', color: t.heading }}>{pkr(overall.spent)} <Text style={{ fontSize: 15, fontWeight: '500', color: t.sec }}>of {pkr(overall.limit)}</Text></Text>
+            <ProgressBar share={overall.share} color={budgetColor(overall.state, t)} label={`${Math.round(overall.share * 100)} percent of monthly budget used`} />
+            {catBudgets.map(b => (
+              <View key={b.category} style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={[type.footnote, { color: t.label, fontWeight: '500' }]}>{styleFor(b.category!).short}</Text>
+                  <Text style={[type.footnote, { color: b.state === 'over' ? t.danger : t.sec }]}>{pkr(b.spent)} of {pkr(b.limit)}</Text>
+                </View>
+                <ProgressBar share={b.share} color={budgetColor(b.state, t)} label={`${styleFor(b.category!).short}: ${Math.round(b.share * 100)} percent used`} />
+              </View>
+            ))}
+          </Card>
+        </Pressable>
+      ) : home.budget && budgets.length ? (
+        <Pressable accessibilityRole="button" accessibilityHint="Opens Budgets" onPress={() => router.push('/budgets')}>
+          <Card style={{ gap: 10 }}>
+            <Text style={[type.subhead, { color: t.sec }]}>Budgets this month</Text>
+            {catBudgets.map(b => (
+              <View key={b.category} style={{ gap: 4 }}>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={[type.footnote, { color: t.label, fontWeight: '500' }]}>{styleFor(b.category!).short}</Text>
+                  <Text style={[type.footnote, { color: b.state === 'over' ? t.danger : t.sec }]}>{pkr(b.spent)} of {pkr(b.limit)}</Text>
+                </View>
+                <ProgressBar share={b.share} color={budgetColor(b.state, t)} label={`${styleFor(b.category!).short}: ${Math.round(b.share * 100)} percent used`} />
+              </View>
+            ))}
+          </Card>
+        </Pressable>
+      ) : home.budget && suggestion?.months ? (
+        <Pressable accessibilityRole="button" onPress={() => router.push('/budgets')} style={({ pressed }) => ({
+          flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.cardEdge,
+          backgroundColor: pressed ? t.fill : t.card,
+        })}>
+          <IconTile d={GLYPHS.wallet} fg={t.accent} bg={t.accentTint} size={40} />
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: t.label }}>Set a monthly budget</Text>
+            <Text style={[type.footnote, { color: t.sec, lineHeight: 18 }]}>
+              {suggestion.total ? `You usually spend about ${pkr(suggestion.total)} a month. We can suggest limits.` : 'We can suggest limits from your spending.'}
+            </Text>
+          </View>
+          <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.5} />
+        </Pressable>
+      ) : null}
+
+      {home.upcoming && upcoming.length ? (
+        <>
+          <SectionTitle>Coming up</SectionTitle>
+          <Card padded={false}>
+            {upcoming.map((p, i) => (
+              <Pressable key={p.id} accessibilityRole="button" accessibilityHint="Shows details and lets you stop reminders" onPress={() => onPayment(p)}
+                style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingHorizontal: 14, paddingVertical: 10,
+                  backgroundColor: pressed ? t.fill : 'transparent', borderBottomWidth: i === upcoming.length - 1 ? 0 : StyleSheet.hairlineWidth, borderBottomColor: t.sep })}>
+                <IconTile d={GLYPHS.calendar} fg={p.daysUntil <= 1 ? t.warn : t.accent} bg={p.daysUntil <= 1 ? t.warnBg : t.accentTint} size={36} />
+                <View style={{ flex: 1 }}>
+                  <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: '500', color: t.label }}>{p.merchant}</Text>
+                  <Text style={[type.footnote, { color: p.daysUntil <= 1 ? t.warn : t.sec }]}>
+                    {dueLabel(p.daysUntil)} · {p.dueOn.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 16, fontWeight: '600', color: t.label }}>~{pkr(p.amount)}</Text>
+              </Pressable>
+            ))}
+          </Card>
+        </>
+      ) : null}
+
+      {home.goals && savingsGoals.length ? (
+        <>
+          <SectionTitle action={<TextButton label="All goals" onPress={() => router.push('/goals')} />}>Goals</SectionTitle>
+          <Pressable accessibilityRole="button" accessibilityHint="Opens Goals" onPress={() => router.push('/goals')}>
+            <Card style={{ gap: 14 }}>
+              {savingsGoals.map(g => {
+                const p = goalProgress(g, now, null);
+                return (
+                  <View key={g.id} style={{ gap: 6 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                      <Text numberOfLines={1} style={{ flex: 1, fontSize: 16, fontWeight: '500', color: t.label }}>{g.name}</Text>
+                      <Text style={[type.footnote, { color: t.sec }]}>{pkr(g.saved)} of {pkr(g.target)}</Text>
+                    </View>
+                    <ProgressBar share={p.share} color={t.accentFill} label={`${Math.round(p.share * 100)} percent of ${g.name} saved`} />
+                  </View>
+                );
+              })}
+            </Card>
+          </Pressable>
+        </>
+      ) : null}
+
+      {insight && home.summary ? (
         <View style={{ flexDirection: 'row', gap: 12 }}>
           <Card style={{ flex: 1, gap: 2 }}>
             <Text style={[type.subhead, { color: t.sec }]}>Last 7 days</Text>
@@ -159,7 +296,7 @@ export default function Today() {
         </View>
       ) : null}
 
-      {txs.length ? (
+      {txs.length ? (home.recent ? (
         <>
           <SectionTitle action={<TextButton label="See all" onPress={() => router.push('/activity')} />}>Recent</SectionTitle>
           <Card padded={false}>
@@ -169,7 +306,7 @@ export default function Today() {
             ))}
           </Card>
         </>
-      ) : (
+      ) : null) : (
         <Card style={{ gap: 12 }}>
           <Text style={[type.headline, { color: t.heading }]}>No transactions yet</Text>
           <Text style={[type.subhead, { color: t.sec, lineHeight: 21 }]}>

@@ -68,7 +68,7 @@ export default function Onboarding() {
           {d.notifAvailable ? (
             <SourceRow icon={GLYPHS.phone} fg={t.accent} bg={t.accentTint} title="Bank SMS & wallet alerts"
               body="Reads HBL, Meezan, JazzCash, Easypaisa and other bank alerts as they arrive."
-              done={d.notifAccess} action="Allow" onPress={d.openNotificationSettings} />
+              done={d.notifAccess} action="Allow" onPress={() => router.push('/notif-access')} />
           ) : null}
           <SourceRow icon={GLYPHS.mail} fg={t.danger} bg={t.dangerBg} title="Gmail" body="Imports 90 days of bank alert emails. Read on this phone only."
             done={!!d.gmailEmail} action="Connect" onPress={connectGmail} last />

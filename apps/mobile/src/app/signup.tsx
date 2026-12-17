@@ -3,8 +3,9 @@ import { Pressable, Text, View, type TextInputInstance } from 'react-native';
 import { router } from 'expo-router';
 import { useAppData } from '../data/AppData';
 import { GLYPHS, Icon } from '../ui/kit';
-import { AuthButton, AuthField, AuthScreen, AuthTitle, Brand, EMAIL_RE, GoogleButton, MIN_PASSWORD, OrDivider, SwitchLink } from '../ui/auth';
+import { AuthButton, AuthField, AuthScreen, AuthTitle, Brand, EMAIL_RE, MIN_PASSWORD, SwitchLink } from '../ui/auth';
 import { useTheme } from '../ui/theme';
+import { LEGAL_TITLES, openLegal, type LegalDoc } from '../legal';
 
 /** Create a SpendWise (Supabase) account. The name goes into the user's profile. */
 export default function SignUp() {
@@ -43,10 +44,13 @@ export default function SignUp() {
     // Otherwise the account is live and the stack's guard opens the app.
   };
 
-  const docLink = (label: string) => (
-    <Text accessibilityRole="link" onPress={() => showToast(`${label} isn't published yet`)}
+  const docLink = (doc: LegalDoc) => {
+    const label = LEGAL_TITLES[doc];
+    return (
+    <Text accessibilityRole="link" onPress={() => { if (!openLegal(doc)) showToast(`${label} isn't published yet`); }}
       style={{ color: t.accent, fontWeight: '600', textDecorationLine: 'underline' }}>{label}</Text>
-  );
+    );
+  };
 
   if (sentTo) {
     return (
@@ -99,7 +103,7 @@ export default function SignUp() {
             {agreed ? <Icon d={GLYPHS.check} size={16} color="#FFFFFF" strokeWidth={3} /> : null}
           </Pressable>
           <Text style={{ flex: 1, fontSize: 14, lineHeight: 21, color: t.label }}>
-            I agree to the {docLink('Terms of Service')} and {docLink('Privacy Policy')}.
+            I agree to the {docLink('terms')} and {docLink('privacy')}.
           </Text>
         </View>
         {tried && errors.agreed ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 13, color: t.danger }}>{errors.agreed}</Text> : null}
@@ -107,8 +111,6 @@ export default function SignUp() {
 
       {formError ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: t.danger }}>{formError}</Text> : null}
       <AuthButton label={busy ? 'Creating account…' : 'Create account'} onPress={submit} busy={busy} />
-      <OrDivider />
-      <GoogleButton onPress={() => showToast('Google sign-in comes with online accounts')} />
       <SwitchLink prompt="Already have an account?" action="Log in" onPress={() => router.replace('/login')} />
     </AuthScreen>
   );

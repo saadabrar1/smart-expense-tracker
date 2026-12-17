@@ -1,7 +1,7 @@
 import 'react-native-url-polyfill/auto';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient } from '@supabase/supabase-js';
 import { AppState } from 'react-native';
+import { secureSessionStorage } from './sessionStore';
 
 /**
  * The one Supabase client. The publishable key is designed to ship in apps: what a signed-in user
@@ -18,7 +18,7 @@ if (!cloudConfigured) {
 
 export const supabase = createClient(url ?? 'https://not-configured.invalid', key ?? 'not-configured', {
   auth: {
-    storage: AsyncStorage,
+    storage: secureSessionStorage, // Keystore / Keychain, not plain AsyncStorage
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: false,
@@ -35,7 +35,10 @@ AppState.addEventListener('change', state => {
 
 /** Plain-language message for an auth or network error. */
 export function authMessage(error: unknown): string {
-  const raw = error instanceof Error ? error.message : String(error ?? '');
+  // Database errors are plain objects with a message, not Error instances.
+  const raw = error instanceof Error ? error.message
+    : typeof error === 'object' && error && typeof (error as { message?: unknown }).message === 'string' ? (error as { message: string }).message
+    : String(error ?? '');
   const m = raw.toLowerCase();
   if (m.includes('invalid login credentials')) return 'Email or password is incorrect.';
   if (m.includes('email not confirmed')) return 'Confirm your email first. Check your inbox for the link.';

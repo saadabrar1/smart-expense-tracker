@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { learnRule, type Category, type UserRules } from '@smart-expense/engine';
+import { DEFAULT_ALERT_PREFS, learnRule, type AlertPrefs, type Budgets, type Category, type Goal, type UserRules } from '@smart-expense/engine';
 import { EMPTY_STATE, type SyncState, type UnparsedAlert } from './gmail/sync.ts';
 import type { StoredTransaction } from './transactions.ts';
 
@@ -27,7 +27,14 @@ const K = {
   ownNames: 'set:own-names:v1',
   /** The language last used for voice entry. */
   voiceLang: 'set:voice-lang:v1',
+  /** Ids of alerts already sent as phone notifications, so each is sent once. */
+  notified: 'set:notified:v1',
+  /** The app has asked for notification permission once already. */
+  notifAsked: 'set:notif-asked:v1',
 };
+
+/** Cards the user can show or hide on Today. */
+export interface HomeCards { budget: boolean; upcoming: boolean; goals: boolean; summary: boolean; recent: boolean }
 
 export interface Settings {
   /** Manual balance; null = use the latest balance seen in an alert */
@@ -38,6 +45,16 @@ export interface Settings {
   onboarded: boolean;
   /** The user closed the "set balance & payday" hint on Today. */
   budgetHintHidden: boolean;
+  /** Monthly spending limits, overall and per category. */
+  budgets: Budgets;
+  goals: Goal[];
+  /** Which personal alerts to raise, and when. */
+  alerts: AlertPrefs;
+  /** Payees whose payment reminders were turned off. Kept on this phone (names can come from Gmail). */
+  mutedPayees: string[];
+  home: HomeCards;
+  /** Categories left out of the pickers when adding an expense. */
+  hiddenCategories: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -46,9 +63,27 @@ export const DEFAULT_SETTINGS: Settings = {
   warnings: { runout: true, pace: true, jump: true, daily: false },
   onboarded: false,
   budgetHintHidden: false,
+  budgets: { total: null, byCategory: {} },
+  goals: [],
+  alerts: DEFAULT_ALERT_PREFS,
+  mutedPayees: [],
+  home: { budget: true, upcoming: true, goals: true, summary: true, recent: true },
+  hiddenCategories: [],
 };
 
 const MAX_UNPARSED = 200;
+
+/** Stored settings over the defaults; nested option objects too, so options added later get their default. */
+export function withDefaults(stored: Partial<Settings>): Settings {
+  const d = DEFAULT_SETTINGS;
+  return {
+    ...d, ...stored,
+    warnings: { ...d.warnings, ...stored.warnings },
+    alerts: { ...d.alerts, ...stored.alerts },
+    home: { ...d.home, ...stored.home },
+    budgets: { total: stored.budgets?.total ?? null, byCategory: { ...stored.budgets?.byCategory } },
+  };
+}
 
 async function readJson<T>(key: string, fallback: T): Promise<T> {
   try {
@@ -119,11 +154,11 @@ export const store = {
   loadSettings: async (): Promise<Settings> => {
     // `account` was a local-only placeholder before real sign-in; drop it if still stored.
     const { account: _old, ...stored } = await readJson<Partial<Settings> & { account?: unknown }>(K.settings, {});
-    return { ...DEFAULT_SETTINGS, ...stored };
+    return withDefaults(stored);
   },
   updateSettings: (patch: Partial<Settings>) =>
     update<Partial<Settings>, Settings>(K.settings, {}, prev => {
-      const next = { ...DEFAULT_SETTINGS, ...prev, ...patch };
+      const next = withDefaults({ ...prev, ...patch });
       return { next, result: next };
     }),
 
@@ -132,6 +167,13 @@ export const store = {
 
   loadVoiceLang: () => AsyncStorage.getItem(K.voiceLang),
   saveVoiceLang: (lang: string) => AsyncStorage.setItem(K.voiceLang, lang),
+
+  loadNotifAsked: async () => (await AsyncStorage.getItem(K.notifAsked)) === '1',
+  saveNotifAsked: () => AsyncStorage.setItem(K.notifAsked, '1'),
+  loadNotified: () => readJson<string[]>(K.notified, []),
+  /** Adds sent alert ids, keeping the newest 300. */
+  addNotified: (ids: string[]) =>
+    update<string[], void>(K.notified, [], prev => ({ next: [...prev.filter(i => !ids.includes(i)), ...ids].slice(-300), result: undefined })),
 
   loadOwnNames: () => readJson<string[]>(K.ownNames, []),
   saveOwnNames: (names: string[]) => AsyncStorage.setItem(K.ownNames, JSON.stringify(names)),

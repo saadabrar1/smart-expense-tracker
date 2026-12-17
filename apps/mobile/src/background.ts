@@ -3,6 +3,8 @@ import * as TaskManager from 'expo-task-manager';
 import { restoreGmail } from './gmail/auth.ts';
 import { runGmailSync } from './syncRunner.ts';
 import { drainNotifications } from './notifications/runner.ts';
+import { sendNewAlerts } from './alerts/notify.ts';
+import { store } from './store.ts';
 
 export const GMAIL_SYNC_TASK = 'gmail-sync';
 
@@ -15,6 +17,13 @@ TaskManager.defineTask(GMAIL_SYNC_TASK, async () => {
       if (await restoreGmail()) await runGmailSync(1); // one pass per wake-up keeps work short
     })(),
   ]);
+  // After new transactions are in: budget limits, upcoming payments, unusual expenses, goals.
+  try {
+    const [txs, settings] = await Promise.all([store.loadTransactions(), store.loadSettings()]);
+    await sendNewAlerts(txs, settings);
+  } catch (e) {
+    console.warn('[alerts] background:', e);
+  }
   return results.every(r => r.status === 'fulfilled')
     ? BackgroundTask.BackgroundTaskResult.Success
     : BackgroundTask.BackgroundTaskResult.Failed;

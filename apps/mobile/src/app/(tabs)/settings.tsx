@@ -1,85 +1,14 @@
-import { useEffect, useState, type ReactNode } from 'react';
-import { Alert, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useCallback, useState } from 'react';
+import { Alert, Linking, Share, Text, View } from 'react-native';
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useAppData } from '../../data/AppData';
-import { AppSwitch, GLYPHS, Icon, IconTile, Pill, Screen } from '../../ui/kit';
-import { RADIUS, overline, pkr, type, useTheme } from '../../ui/theme';
+import { AppSwitch, GLYPHS, Screen, Segmented } from '../../ui/kit';
+import { askForNotifications, notificationsAllowed } from '../../alerts/notify';
+import { Chevron, Group, NumberField, Row, Value } from '../../ui/list';
+import { pkr, type, useTheme } from '../../ui/theme';
 import type { Settings } from '../../store';
-
-function Group({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
-  const t = useTheme();
-  return (
-    <View style={{ gap: 8 }}>
-      <Text accessibilityRole="header" style={[overline, { color: t.sec, paddingHorizontal: 6, marginTop: 6 }]}>{title}</Text>
-      <View style={{ backgroundColor: t.card, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.cardEdge, overflow: 'hidden' }}>{children}</View>
-      {footer ? <Text style={[type.footnote, { color: t.sec, paddingHorizontal: 6, lineHeight: 19 }]}>{footer}</Text> : null}
-    </View>
-  );
-}
-
-function Row({ icon, fg, bg, label, sub, right, onPress, last, destructive }: {
-  icon: string; fg: string; bg: string; label: string; sub?: string; right?: ReactNode; onPress?: () => void; last?: boolean; destructive?: boolean;
-}) {
-  const t = useTheme();
-  const body = (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 60, paddingVertical: 8, paddingHorizontal: 14, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth, borderBottomColor: t.sep }}>
-      <IconTile d={icon} fg={fg} bg={bg} size={40} />
-      <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 17, fontWeight: '500', color: destructive ? t.danger : t.label }}>{label}</Text>
-        {sub ? <Text style={[type.footnote, { color: t.sec, lineHeight: 18 }]}>{sub}</Text> : null}
-      </View>
-      {right}
-    </View>
-  );
-  if (!onPress) return body;
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => ({ backgroundColor: pressed ? t.fill : 'transparent' })}>
-      {body}
-    </Pressable>
-  );
-}
-
-function Chevron() {
-  const t = useTheme();
-  return <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.4} />;
-}
-
-/** A source's state. A status ("On") is text plus a chevron to its settings; an action ("Connect") is a solid pill. */
-function Value({ text, pill }: { text: string; pill: 'on' | 'neutral' | 'action' }) {
-  if (pill === 'action') return <Pill label={text} tone="action" />;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-      <Pill label={text} tone={pill} />
-      <Chevron />
-    </View>
-  );
-}
-
-/** Number field that saves on blur; empty means "not set". A filled, borderless field like search, so it never reads as a button. */
-function NumberField({ value, placeholder, onSave, label, max, prefix }: { value: number | null; placeholder: string; onSave: (n: number | null) => void; label: string; max?: number; prefix?: string }) {
-  const t = useTheme();
-  const [text, setText] = useState(value != null ? String(value) : '');
-  useEffect(() => setText(value != null ? String(value) : ''), [value]);
-  const commit = () => {
-    const n = text.trim() ? Number(text.replace(/[^0-9.]/g, '')) : null;
-    if (n != null && (!Number.isFinite(n) || n < 0 || (max != null && n > max))) {
-      setText(value != null ? String(value) : '');
-      return;
-    }
-    onSave(n);
-  };
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, width: 120, minHeight: 40, paddingHorizontal: 12, borderRadius: RADIUS.control, backgroundColor: t.fill }}>
-      {prefix && text ? <Text style={{ fontSize: 16, color: t.sec }}>{prefix}</Text> : null}
-      <TextInput
-        accessibilityLabel={label} value={text} onChangeText={setText} onEndEditing={commit} onSubmitEditing={commit}
-        placeholder={placeholder} placeholderTextColor={t.sec} keyboardType="number-pad" returnKeyType="done"
-        style={{ flex: 1, minHeight: 40, textAlign: 'right', fontSize: 16, fontWeight: '500', color: t.label, paddingVertical: 0 }}
-      />
-    </View>
-  );
-}
+import { LEGAL_TITLES, openLegal, type LegalDoc } from '../../legal';
 
 export default function SettingsScreen() {
   const t = useTheme();
@@ -92,6 +21,25 @@ export default function SettingsScreen() {
     runout: 'Money may run out', pace: 'Spending faster than usual', jump: 'A category jumps', daily: 'Daily summary',
   };
   const sw = (key: keyof Settings['warnings']) => <AppSwitch label={SWITCH_LABELS[key]} value={s.warnings[key]} onValueChange={toggle(key)} />;
+
+  const alerts = s.alerts;
+  const setAlert = (patch: Partial<Settings['alerts']>) => d.updateSettings({ alerts: { ...alerts, ...patch } });
+  const alertSwitch = (key: 'budget' | 'upcoming' | 'unusual' | 'goals', label: string) =>
+    <AppSwitch label={label} value={alerts[key]} onValueChange={on => setAlert({ [key]: on })} />;
+  const budgetCount = (s.budgets.total ? 1 : 0) + Object.keys(s.budgets.byCategory).length;
+
+  // Phone notifications: re-checked whenever Settings is shown (the user may have changed it in Android settings).
+  const [notifOn, setNotifOn] = useState<boolean | null>(null);
+  useFocusEffect(useCallback(() => { notificationsAllowed().then(setNotifOn).catch(() => setNotifOn(false)); }, []));
+  const onNotifications = async () => {
+    if (notifOn) { Linking.openSettings(); return; }
+    const ok = await askForNotifications();
+    setNotifOn(ok);
+    if (!ok) Alert.alert('Notifications are off', 'Turn on notifications for SpendWise in your phone settings to get alerts.', [
+      { text: 'Not now', style: 'cancel' },
+      { text: 'Open settings', onPress: () => Linking.openSettings() },
+    ]);
+  };
 
   const onGmail = () => {
     if (!d.gmailEmail) {
@@ -134,6 +82,28 @@ export default function SettingsScreen() {
       { text: 'Log out', style: 'destructive', onPress: () => { d.signOut(); } },
     ]);
 
+  // Two steps: what is deleted, then a last confirmation. Required by Google Play and the App Store.
+  const [deleting, setDeleting] = useState(false);
+  const onDeleteAccount = () =>
+    Alert.alert('Delete your account?', 'This permanently deletes your SpendWise account and everything saved to it: transactions, budgets, goals and settings. It also clears this phone. This can\'t be undone.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Continue', style: 'destructive', onPress: () =>
+        Alert.alert('Delete account permanently?', d.session?.user.email ?? undefined, [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Delete account', style: 'destructive', onPress: async () => {
+            setDeleting(true);
+            const r = await d.deleteAccount();
+            setDeleting(false);
+            if (r.ok) d.showToast('Account deleted');
+            else Alert.alert('Account not deleted', r.message);
+          } },
+        ]) },
+    ]);
+
+  const openDoc = (doc: LegalDoc) => {
+    if (!openLegal(doc)) d.showToast(`${LEGAL_TITLES[doc]} isn't published yet`);
+  };
+
   const onDeleteAll = () =>
     Alert.alert('Delete all data on this phone?', "Removes this phone's transactions, settings and Gmail connection, and logs you out. What's saved to your account stays; Gmail transactions are only on this phone and can't be recovered.", [
       { text: 'Cancel', style: 'cancel' },
@@ -145,13 +115,16 @@ export default function SettingsScreen() {
       {d.session ? (
         <Group title="Account" footer="Synced to your account, except Gmail transactions, which stay on this phone.">
           <Row icon={GLYPHS.user} fg={t.accent} bg={t.accentTint} label={d.accountName ?? d.session.user.email ?? 'Your account'} sub={d.session.user.email} />
-          <Row icon={GLYPHS.logout} fg={t.danger} bg={t.dangerBg} label="Log out" destructive last onPress={onLogOut} />
+          <Row icon={GLYPHS.logout} fg={t.danger} bg={t.dangerBg} label="Log out" destructive onPress={onLogOut} />
+          <Row icon={GLYPHS.trash} fg={t.danger} bg={t.dangerBg} label={deleting ? 'Deleting account…' : 'Delete account'}
+            sub="Permanently removes your account and its data" destructive last onPress={deleting ? undefined : onDeleteAccount} />
         </Group>
       ) : null}
       <Group title="Connected sources" footer="Messages are read on this phone. Only the amount, merchant and date are kept. Email forwarding is set up from the web dashboard.">
         {d.notifAvailable ? (
           <Row icon={GLYPHS.phone} fg={t.accent} bg={t.accentTint} label="SMS & wallet alerts" sub="Bank SMS, JazzCash, Easypaisa, bank apps"
-            right={<Value text={d.notifAccess ? 'On' : 'Off'} pill={d.notifAccess ? 'on' : 'neutral'} />} onPress={d.openNotificationSettings} />
+            right={<Value text={d.notifAccess ? 'On' : 'Off'} pill={d.notifAccess ? 'on' : 'neutral'} />}
+            onPress={d.notifAccess ? d.openNotificationSettings : () => router.push('/notif-access')} />
         ) : (
           <Row icon={GLYPHS.phone} fg={t.sec} bg={t.fill} label="SMS & wallet alerts" sub="Android only, in the full app build" />
         )}
@@ -167,7 +140,36 @@ export default function SettingsScreen() {
           right={<NumberField label="Payday, day of month" value={s.paydayDay} placeholder="Not set" max={31} onSave={n => d.updateSettings({ paydayDay: n ? Math.round(n) || null : null })} />} />
       </Group>
 
-      <Group title="Alerts">
+      <Group title="Personal" footer="Worked out from your own transactions.">
+        <Row icon={GLYPHS.wallet} fg={t.accent} bg={t.accentTint} label="Budgets" onPress={() => router.push('/budgets')}
+          sub={budgetCount ? (s.budgets.total ? `${pkr(s.budgets.total)} a month${budgetCount > 1 ? ` · ${budgetCount - 1} categor${budgetCount === 2 ? 'y' : 'ies'}` : ''}` : `${budgetCount} categor${budgetCount === 1 ? 'y' : 'ies'}`) : 'Monthly limits, suggested from your spending'}
+          right={<Chevron />} />
+        <Row icon={GLYPHS.trendUp} fg={t.income} bg={t.accentTint} label="Goals" onPress={() => router.push('/goals')}
+          sub={s.goals.length ? `${s.goals.length} goal${s.goals.length === 1 ? '' : 's'}` : 'Save towards something'} right={<Chevron />} />
+        <Row icon={GLYPHS.gear} fg={t.indigo} bg={t.indigoBg} label="Customize" sub="Today screen and categories" onPress={() => router.push('/personalize')} right={<Chevron />} last />
+      </Group>
+
+      <Group title="Alerts" footer={notifOn === false ? 'Alerts show in the app. Allow notifications to get them on your phone too.' : undefined}>
+        <Row icon={GLYPHS.info} fg={t.accent} bg={t.accentTint} label="Phone notifications" sub={notifOn ? 'Alerts are sent to your phone' : 'Off: alerts show only in the app'}
+          right={<Value text={notifOn ? 'On' : 'Allow'} pill={notifOn ? 'on' : 'action'} />} onPress={onNotifications} />
+        <Row icon={GLYPHS.wallet} fg={t.danger} bg={t.dangerBg} label="Budget limits" sub="When a budget is nearly used or over" right={alertSwitch('budget', 'Budget limit alerts')} />
+        {alerts.budget ? (
+          <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 6, borderBottomWidth: 0 }}>
+            <Text style={[type.footnote, { color: t.sec }]}>Alert when this much is used</Text>
+            <Segmented<string> label="Budget alert level" value={String(alerts.budgetAt)} onChange={v => setAlert({ budgetAt: Number(v) })}
+              options={[['0.7', '70%'], ['0.8', '80%'], ['0.9', '90%']]} />
+          </View>
+        ) : null}
+        <Row icon={GLYPHS.calendar} fg={t.warn} bg={t.warnBg} label="Upcoming payments" sub="Bills you pay every month" right={alertSwitch('upcoming', 'Upcoming payment alerts')} />
+        {alerts.upcoming ? (
+          <View style={{ paddingHorizontal: 14, paddingBottom: 12, gap: 6 }}>
+            <Text style={[type.footnote, { color: t.sec }]}>Remind me before</Text>
+            <Segmented<string> label="Days before a payment" value={String(alerts.upcomingDays)} onChange={v => setAlert({ upcomingDays: Number(v) })}
+              options={[['1', '1 day'], ['3', '3 days'], ['7', '1 week']]} />
+          </View>
+        ) : null}
+        <Row icon={GLYPHS.search} fg={t.blue} bg={t.blueBg} label="Unusual expenses" sub="Far more than you usually pay" right={alertSwitch('unusual', 'Unusual expense alerts')} />
+        <Row icon={GLYPHS.trendUp} fg={t.income} bg={t.accentTint} label="Goals" sub="Reached, or falling behind" right={alertSwitch('goals', 'Goal alerts')} />
         <Row icon={GLYPHS.warning} fg={t.warn} bg={t.warnBg} label="Money may run out" sub="Before your next payday" right={sw('runout')} />
         <Row icon={GLYPHS.trendUp} fg={t.accent} bg={t.accentTint} label="Spending faster than usual" sub="This week above your 30-day average" right={sw('pace')} />
         <Row icon={GLYPHS.bars} fg={t.indigo} bg={t.indigoBg} label="A category jumps" sub="e.g. Clothing doubles in a week" right={sw('jump')} />
@@ -178,6 +180,11 @@ export default function SettingsScreen() {
         <Row icon={GLYPHS.download} fg={t.accent} bg={t.accentTint} label="Export transactions" sub="Shares them as CSV text for a spreadsheet" onPress={onExport} />
         {/* An action rather than a page, so no chevron. */}
         <Row icon={GLYPHS.trash} fg={t.danger} bg={t.dangerBg} label="Delete all data on this phone" destructive last onPress={onDeleteAll} />
+      </Group>
+
+      <Group title="About">
+        <Row icon={GLYPHS.shield} fg={t.accent} bg={t.accentTint} label="Privacy Policy" right={<Chevron />} onPress={() => openDoc('privacy')} />
+        <Row icon={GLYPHS.info} fg={t.accent} bg={t.accentTint} label="Terms of Service" right={<Chevron />} onPress={() => openDoc('terms')} last />
       </Group>
 
       <Text style={[type.footnote, { color: t.sec, textAlign: 'center', marginTop: 8 }]}>Version {Constants.expoConfig?.version ?? '—'}</Text>

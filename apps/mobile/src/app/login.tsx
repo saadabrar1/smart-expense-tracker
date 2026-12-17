@@ -4,13 +4,13 @@ import { router } from 'expo-router';
 import { useAppData } from '../data/AppData';
 import { GLYPHS } from '../ui/kit';
 import { WalletCoinArt } from '../ui/illustrations';
-import { AuthButton, AuthField, AuthScreen, AuthTitle, Brand, EMAIL_RE, GoogleButton, OrDivider, SwitchLink } from '../ui/auth';
+import { AuthButton, AuthField, AuthScreen, AuthTitle, Brand, EMAIL_RE, SwitchLink } from '../ui/auth';
 import { useTheme } from '../ui/theme';
 
 /** Log in with a SpendWise (Supabase) account. The app opens as soon as the session exists. */
 export default function Login() {
   const t = useTheme();
-  const { signIn, sendPasswordReset, showToast } = useAppData();
+  const { signIn, sendPasswordReset } = useAppData();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [tried, setTried] = useState(false);
@@ -68,8 +68,6 @@ export default function Login() {
       {formError ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: t.danger }}>{formError}</Text> : null}
       {notice ? <Text accessibilityLiveRegion="polite" style={{ fontSize: 14, lineHeight: 20, color: t.accent }}>{notice}</Text> : null}
       <AuthButton label={busy ? 'Logging in…' : 'Log in'} onPress={submit} busy={busy} />
-      <OrDivider />
-      <GoogleButton onPress={() => showToast('Google sign-in comes with online accounts')} />
       <SwitchLink prompt="Don't have an account?" action="Sign up" onPress={() => router.replace('/signup')} />
     </AuthScreen>
   );

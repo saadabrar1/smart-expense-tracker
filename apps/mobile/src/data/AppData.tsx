@@ -3,8 +3,10 @@ import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import type { Session } from '@supabase/supabase-js';
 import {
-  computeInsight, learnRule, type Category, type CategorizedTransaction, type Direction, type SpendingInsight,
+  computeInsight, learnRule, type Category, type CategorizedTransaction, type Direction, type PersonalAlert, type SpendingInsight,
 } from '@smart-expense/engine';
+import { alertsFor } from '../personal';
+import { askIfNeverAsked, sendNewAlerts, syncDailySummary } from '../alerts/notify';
 import { store, ruleKey, DEFAULT_SETTINGS, type Settings } from '../store';
 import { fromStored, mergeTransactions, type StoredTransaction } from '../transactions';
 import type { UnparsedAlert } from '../gmail/sync';
@@ -57,6 +59,8 @@ interface AppDataValue {
   unparsed: UnparsedAlert[];
   settings: Settings;
   insight: SpendingInsight | null;
+  /** Budget, payment, unusual-expense and goal alerts that apply now, most urgent first. */
+  alerts: PersonalAlert[];
   payday: Date | null;
   gmailEmail: string | null;
   notifAvailable: boolean;
@@ -77,6 +81,8 @@ interface AppDataValue {
   resolveAlert(id: string): Promise<void>;
   updateSettings(patch: Partial<Settings>): Promise<void>;
   clearAll(): Promise<void>;
+  /** Permanently deletes the account and everything synced to it, then clears this phone. */
+  deleteAccount(): Promise<AuthResult>;
 }
 
 const Ctx = createContext<AppDataValue | null>(null);
@@ -177,8 +183,12 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
             await loadLocal();
           }
           // An account that has been set up keeps its settings across phones; a new one takes this phone's.
-          if (profile.settings.onboarded) setSettings(await store.updateSettings(profile.settings));
-          else await saveProfileSettings(userId, await store.loadSettings());
+          // Preferences the account doesn't hold yet (budgets, goals…) keep this phone's and are uploaded.
+          if (profile.settings.onboarded) {
+            const merged = await store.updateSettings(profile.settings);
+            setSettings(merged);
+            if (!profile.hasPreferences) await saveProfileSettings(userId, merged);
+          } else await saveProfileSettings(userId, await store.loadSettings());
         }
       } catch (e) {
         console.warn('[cloud] profile:', authMessage(e));
@@ -246,9 +256,33 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     () => (txs.length ? computeInsight(txs.map(fromStored), { now: new Date(), balance: settings.balance, nextIncomeOn: payday }) : null),
     [txs, settings.balance, payday],
   );
+  const alerts = useMemo(() => alertsFor(txs, settings, new Date()), [txs, settings]);
+
+  // Bumped whenever the app returns to the foreground, so a notification permission
+  // granted in the system dialog or in phone settings takes effect straight away.
+  const [foregrounds, setForegrounds] = useState(0);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => { if (s === 'active') setForegrounds(n => n + 1); });
+    return () => sub.remove();
+  }, []);
+
+  // New alerts go out as phone notifications, a moment after the data settles.
+  useEffect(() => {
+    if (!ready) return;
+    const id = setTimeout(async () => {
+      try {
+        if (alerts.length) await askIfNeverAsked();
+        await sendNewAlerts(txs, settings);
+        await syncDailySummary(settings.warnings.daily);
+      } catch (e) {
+        console.warn('[alerts]', e);
+      }
+    }, 1500);
+    return () => clearTimeout(id);
+  }, [ready, txs, settings, alerts.length, foregrounds]);
 
   const value: AppDataValue = {
-    ready: ready && authReady, session, accountName, txs, unparsed, settings, insight, payday, gmailEmail, syncing, toast,
+    ready: ready && authReady, session, accountName, txs, unparsed, settings, insight, alerts, payday, gmailEmail, syncing, toast,
     notifAvailable: NotificationCapture.isAvailable, notifAccess,
     showToast, reload, syncGmail,
 
@@ -372,6 +406,17 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const next = await store.updateSettings(patch);
       setSettings(next);
       if (userId) saveProfileSettings(userId, next).catch(e => console.warn('[cloud] settings:', authMessage(e)));
+    },
+
+    async deleteAccount() {
+      // No sync may run in between: it would upload this phone's data again.
+      if (syncTimer.current) clearTimeout(syncTimer.current);
+      const { error } = await supabase.functions.invoke('delete-account', { method: 'POST' });
+      if (error) return { ok: false, message: "Couldn't delete your account. Check your connection and try again." };
+      // The account is gone on the server, so only the session on this phone is removed.
+      await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+      await value.clearAll();
+      return { ok: true };
     },
 
     async clearAll() {

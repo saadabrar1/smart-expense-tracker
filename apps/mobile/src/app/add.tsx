@@ -6,6 +6,7 @@ import type { Category, Direction } from '@smart-expense/engine';
 import { useAppData } from '../data/AppData';
 import { CapsuleButton, CategoryChips, CategoryGrid, GLYPHS, Icon, Segmented, SheetHeader, TextButton, chipLook, useRevealSelected } from '../ui/kit';
 import { PICKER_CATEGORIES } from '../ui/categories';
+import { pickerOrder } from '../personal';
 import { RADIUS, overline, useTheme } from '../ui/theme';
 import { validateFix } from '../review/review';
 import { pressKey } from '../keypad';
@@ -26,14 +27,16 @@ export default function AddExpense() {
   const insets = useSafeAreaInsets();
   // merchant/category/days: a voice entry the user chose to edit before saving.
   const params = useLocalSearchParams<{ alert?: string; amount?: string; direction?: Direction; edit?: string; merchant?: string; category?: Category; days?: string; voiceItem?: string }>();
-  const { txs, addTransaction, updateTransaction, showToast } = useAppData();
+  const { txs, settings, addTransaction, updateTransaction, showToast } = useAppData();
   const editing = params.edit ? txs.find(x => x.key === params.edit) : undefined;
+  // The user's own most-used categories first; ones they hid are left out.
+  const ordered = (selected?: string) => pickerOrder(editing ? EDIT_CATEGORIES : PICKER_CATEGORIES, txs, settings.hiddenCategories, new Date(), selected);
   const now = new Date();
 
   const [amount, setAmount] = useState(editing ? String(editing.amount) : params.amount ?? '');
   const [direction, setDirection] = useState<Direction>(editing?.direction ?? params.direction ?? 'debit');
   const [merchant, setMerchant] = useState(editing?.merchant ?? params.merchant ?? '');
-  const [category, setCategory] = useState<Category>((editing?.category as Category) ?? params.category ?? (params.alert ? 'Other' : 'Food & Dining'));
+  const [category, setCategory] = useState<Category>((editing?.category as Category) ?? params.category ?? (params.alert ? 'Other' : ordered()[0]));
   const [offset, setOffset] = useState(editing ? daysAgo(new Date(editing.occurredAt), now) : Number(params.days) || 0);
   const [saving, setSaving] = useState(false);
   const [earlier, setEarlier] = useState(false);
@@ -79,7 +82,8 @@ export default function AddExpense() {
 
   return (
     <View style={{ flex: 1, backgroundColor: t.sheet }}>
-      <SheetHeader title={title} left={<TextButton label="Cancel" onPress={() => router.back()} />} />
+      <SheetHeader title={title} left={<TextButton label="Cancel" onPress={() => router.back()} />}
+        right={editing || fromAlert ? undefined : <TextButton label="Paste SMS" onPress={() => router.replace('/paste')} />} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 8, gap: 12 }} keyboardShouldPersistTaps="handled">
         {fromAlert ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44, paddingHorizontal: 14, borderRadius: RADIUS.control, backgroundColor: t.accentTint }}>
@@ -112,7 +116,7 @@ export default function AddExpense() {
         <Text accessibilityRole="header" style={[overline, { fontSize: 12, color: t.sec, paddingHorizontal: 4 }]}>Category</Text>
         {/* All categories at once (no hunting in a sideways row). Money in is always Income. */}
         {direction === 'debit'
-          ? <CategoryGrid compact categories={editing ? EDIT_CATEGORIES : PICKER_CATEGORIES} value={category} onChange={setCategory} />
+          ? <CategoryGrid compact categories={ordered(category)} value={category} onChange={setCategory} />
           : <CategoryChips categories={['Income']} value="Income" onChange={() => undefined} disabled />}
 
         <Text accessibilityRole="header" style={[overline, { fontSize: 12, color: t.sec, paddingHorizontal: 4 }]}>Date</Text>

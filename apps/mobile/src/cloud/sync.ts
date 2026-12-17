@@ -125,17 +125,36 @@ async function syncRules(userId: string): Promise<boolean> {
   return added;
 }
 
-export interface Profile { fullName: string; settings: Settings }
+/** Only what the server holds: preferences are missing until the preferences migration is applied. */
+export interface Profile {
+  fullName: string;
+  settings: Partial<Settings> & Pick<Settings, 'onboarded'>;
+  /** The account holds preferences (false before the migration, or before any were saved). */
+  hasPreferences: boolean;
+}
 
 const SETTINGS_COLUMNS = 'full_name, balance, payday_day, warnings, onboarded, budget_hint_hidden';
 
+/** Settings kept in profiles.preferences. Muted payees stay on the phone: their names can come from Gmail. */
+type Preferences = Pick<Settings, 'budgets' | 'goals' | 'alerts' | 'home' | 'hiddenCategories'>;
+const preferencesOf = (s: Settings): Preferences =>
+  ({ budgets: s.budgets, goals: s.goals, alerts: s.alerts, home: s.home, hiddenCategories: s.hiddenCategories });
+
+/** Until the preferences migration is applied, the column doesn't exist: sync the rest without it. */
+const missingColumn = (e: { code?: string } | null) => e?.code === '42703' || e?.code === 'PGRST204';
+
 export async function loadProfile(): Promise<Profile | null> {
-  const { data, error } = await supabase.from('profiles').select(SETTINGS_COLUMNS).maybeSingle();
+  let res = await supabase.from('profiles').select(`${SETTINGS_COLUMNS}, preferences`).maybeSingle();
+  if (missingColumn(res.error)) res = await supabase.from('profiles').select(SETTINGS_COLUMNS).maybeSingle();
+  const { data, error } = res;
   if (error) throw error;
   if (!data) return null;
+  const prefs = (('preferences' in data ? data.preferences : null) ?? {}) as Partial<Preferences>;
   return {
     fullName: data.full_name,
+    hasPreferences: Object.keys(prefs ?? {}).length > 0,
     settings: {
+      ...prefs,
       balance: data.balance == null ? null : Number(data.balance),
       paydayDay: data.payday_day,
       warnings: data.warnings as Settings['warnings'],
@@ -146,9 +165,9 @@ export async function loadProfile(): Promise<Profile | null> {
 }
 
 export async function saveProfileSettings(userId: string, s: Settings): Promise<void> {
-  const { error } = await supabase.from('profiles').update({
-    balance: s.balance, payday_day: s.paydayDay, warnings: s.warnings, onboarded: s.onboarded, budget_hint_hidden: s.budgetHintHidden,
-  }).eq('id', userId);
+  const base = { balance: s.balance, payday_day: s.paydayDay, warnings: s.warnings, onboarded: s.onboarded, budget_hint_hidden: s.budgetHintHidden };
+  let { error } = await supabase.from('profiles').update({ ...base, preferences: preferencesOf(s) }).eq('id', userId);
+  if (missingColumn(error)) ({ error } = await supabase.from('profiles').update(base).eq('id', userId));
   if (error) throw error;
 }
 
