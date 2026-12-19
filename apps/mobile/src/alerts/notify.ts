@@ -6,7 +6,7 @@ import { alertRoute, alertsFor, unsent } from '../personal';
 import type { StoredTransaction } from '../transactions';
 
 /**
- * Phone notifications for budget limits, upcoming payments, unusual expenses and goals.
+ * Phone notifications for budget limits, upcoming payments, unusual expenses, goals and udhaar dues.
  * Each alert is sent once (its id is remembered); worked out on the phone from local data.
  */
 
@@ -59,7 +59,7 @@ let running: Promise<number> = Promise.resolve(0);
 export function sendNewAlerts(txs: StoredTransaction[], settings: Settings, now = new Date()): Promise<number> {
   running = running.catch(() => 0).then(async () => {
     if (!(await notificationsAllowed())) return 0;
-    const fresh = unsent(alertsFor(txs, settings, now), await store.loadNotified());
+    const fresh = unsent(alertsFor(txs, settings, now, await store.loadUdhaar()), await store.loadNotified());
     if (!fresh.length) return 0;
     await ensureChannel();
     // Remember first: a crash halfway must not resend the same alert on every start.

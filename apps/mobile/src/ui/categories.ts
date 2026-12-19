@@ -42,6 +42,9 @@ export const CATEGORY_STYLE: Record<Category, CategoryStyle> = {
   'Other': from('Other', G.other),
   'Transfers': { short: 'Transfers', icon: stroke('M4 8h15l-3-3M20 16H5l3 3'), fg: '#536071', bg: '#EDEFF1' },
   'Income': { short: 'Income', icon: stroke('M12 4v14M6 12l6 6 6-6'), fg: '#176106', bg: '#E4F5E5' },
+  // Udhaar: a person with an arrow going to them (lent) or coming from them (borrowed).
+  'Lent': { short: 'Lent', icon: stroke('M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 8h6m-2.5-2.5L21 8l-2.5 2.5'), fg: '#8A4B00', bg: '#FDEFD9' },
+  'Borrowed': { short: 'Borrowed', icon: stroke('M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M21 8h-6m2.5-2.5L15 8l2.5 2.5'), fg: '#5B3FA0', bg: '#EEE9FB' },
 };
 
 export function styleFor(category: string): CategoryStyle {

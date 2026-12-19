@@ -37,6 +37,16 @@ export interface InsightOptions {
   /** Next expected salary/income date, if known */
   nextIncomeOn?: Date | null;
   lowRunwayDays?: number;
+  /**
+   * Money that must leave before the next income, beyond normal spending: udhaar repayments due
+   * by payday (overdue ones included). Taken off the balance for safe-to-spend and the runway.
+   */
+  committed?: number;
+  /**
+   * When `balance` was true, if it already has today's spending up to then taken off (a running
+   * balance is true "now"). Today's earlier spending is added back for the per-day allowance.
+   */
+  balanceAsOf?: Date | null;
 }
 
 /** Counts toward spending: expenses, and the fees/taxes on transfers between own accounts. */
@@ -76,7 +86,9 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
     .sort((a, b) => b.amount - a.amount);
 
   const fromAlert = opts.balance == null ? latestWithBalance(all) : null;
-  const balance = opts.balance ?? fromAlert?.balance ?? null;
+  const known = opts.balance ?? fromAlert?.balance ?? null;
+  // What is really free to spend: repayments already promised are not.
+  const balance = known != null ? Math.max(0, known - Math.max(0, opts.committed ?? 0)) : null;
   const pace = Math.max(avgDaily7, avgDaily30); // be conservative
   const runwayDays = balance != null && pace > 0 ? Math.floor(balance / pace) : null;
   const runsOutOn = runwayDays != null ? new Date(startOfDay(opts.now) + runwayDays * DAY) : null;
@@ -84,10 +96,11 @@ export function computeInsight(all: CategorizedTransaction[], opts: InsightOptio
   let safeToSpendPerDay: number | null = null;
   if (balance != null && opts.nextIncomeOn) {
     const daysLeft = Math.max(1, Math.ceil((opts.nextIncomeOn.getTime() - now) / DAY));
-    // An alert's balance already has today's earlier spending taken off. Add it back so the
-    // allowance is per whole day, like the spentToday it is compared with.
-    const spentBeforeAlert = fromAlert
-      ? sum(spend.filter(t => t.occurredAt.getTime() >= startOfDay(opts.now) && t.occurredAt <= fromAlert.occurredAt))
+    // An alert's (or a running) balance already has today's earlier spending taken off. Add it
+    // back so the allowance is per whole day, like the spentToday it is compared with.
+    const asOf = opts.balanceAsOf ?? fromAlert?.occurredAt ?? null;
+    const spentBeforeAlert = asOf
+      ? sum(spend.filter(t => t.occurredAt.getTime() >= startOfDay(opts.now) && t.occurredAt.getTime() <= asOf.getTime()))
       : 0;
     safeToSpendPerDay = Math.max(0, (balance + spentBeforeAlert) / daysLeft);
   }

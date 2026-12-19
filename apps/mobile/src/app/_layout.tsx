@@ -94,6 +94,8 @@ function RootStack() {
           <Stack.Screen name="personalize" options={sheet} />
           <Stack.Screen name="notif-access" options={sheet} />
           <Stack.Screen name="paste" options={sheet} />
+          <Stack.Screen name="udhaar-add" options={sheet} />
+          <Stack.Screen name="person/[key]" options={sheet} />
           <Stack.Screen name="onboarding" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         </Stack.Protected>
       </Stack>

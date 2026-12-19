@@ -1,4 +1,6 @@
 import { countedSpend, spendCategory } from './transfers.ts';
+import { isNotCounted } from './categorizer.ts';
+import { describeReminder, type UdhaarReminder } from './udhaar.ts';
 import type { Breakdown } from './types.ts';
 
 /**
@@ -290,7 +292,7 @@ export function averageMonthlySavings(txs: Spendable[], now: Date): number | nul
     for (const t of txs) {
       const at = time(t);
       if (at < m.getTime() || at >= to.getTime()) continue;
-      if (t.direction === 'credit' && !t.isTransfer && t.category !== 'Transfers') net += t.amount;
+      if (t.direction === 'credit' && !t.isTransfer && !isNotCounted(t.category)) net += t.amount;
       else net -= spendOf(t);
     }
   }
@@ -336,15 +338,18 @@ export interface AlertPrefs {
   upcomingDays: number;
   unusual: boolean;
   goals: boolean;
+  /** Udhaar dues: money to get back that is due, money to repay soon. */
+  udhaar: boolean;
 }
 
-export const DEFAULT_ALERT_PREFS: AlertPrefs = { budget: true, budgetAt: 0.8, upcoming: true, upcomingDays: 3, unusual: true, goals: true };
+export const DEFAULT_ALERT_PREFS: AlertPrefs = { budget: true, budgetAt: 0.8, upcoming: true, upcomingDays: 3, unusual: true, goals: true, udhaar: true };
 
 export type PersonalAlert =
   | { kind: 'budget'; id: string; budget: BudgetProgress }
   | { kind: 'upcoming'; id: string; payment: UpcomingPayment }
   | { kind: 'unusual'; id: string; expense: UnusualExpense }
-  | { kind: 'goal'; id: string; goal: Goal; progress: GoalProgress; state: 'reached' | 'behind' | 'overdue' };
+  | { kind: 'goal'; id: string; goal: Goal; progress: GoalProgress; state: 'reached' | 'behind' | 'overdue' }
+  | { kind: 'udhaar'; id: string; reminder: UdhaarReminder };
 
 export interface AlertInput {
   budgets: Budgets;
@@ -352,6 +357,8 @@ export interface AlertInput {
   prefs: AlertPrefs;
   /** Payee ids the user stopped reminders for. */
   mutedPayees?: string[];
+  /** Udhaar dues worth a reminder (udhaarReminders). */
+  udhaar?: UdhaarReminder[];
 }
 
 /**
@@ -387,10 +394,14 @@ export function personalAlerts(txs: Spendable[], input: AlertInput, now: Date): 
       if (state) out.push({ kind: 'goal', id: `goal:${g.id}:${state}:${state === 'reached' ? '' : month}`, goal: g, progress: p, state });
     }
   }
+  if (prefs.udhaar !== false) {
+    for (const r of input.udhaar ?? []) out.push({ kind: 'udhaar', id: r.id, reminder: r });
+  }
   const rank = (a: PersonalAlert) =>
     a.kind === 'budget' ? (a.budget.state === 'over' ? 0 : a.budget.state === 'near' ? 2 : 4)
       : a.kind === 'upcoming' ? (a.payment.daysUntil <= 1 ? 1 : 3)
-        : a.kind === 'unusual' ? 2 : 5;
+        : a.kind === 'unusual' ? 2
+          : a.kind === 'udhaar' ? (a.reminder.daysUntil < 0 || a.reminder.direction === 'out' ? 1 : 3) : 5;
   return out.sort((a, b) => rank(a) - rank(b));
 }
 
@@ -419,6 +430,8 @@ export function describeAlert(a: PersonalAlert): { title: string; body: string }
         body: `${where}: ${u.basis === 'merchant' ? 'you usually pay' : `a ${u.category} payment is usually`} about ${rs(u.typical)}.`,
       };
     }
+    case 'udhaar':
+      return describeReminder(a.reminder);
     case 'goal': {
       const { goal: g, progress: p } = a;
       if (a.state === 'reached') return { title: `Goal reached: ${g.name}`, body: `You've saved ${rs(g.saved)} of ${rs(g.target)}.` };

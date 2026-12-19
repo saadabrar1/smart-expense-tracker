@@ -108,9 +108,9 @@ function phraseValue(toks: NumTok[]): number {
   return Math.round((total + cur) * 100) / 100;
 }
 
-interface Phrase { start: number; end: number; value: number; currency: boolean }
+export interface Phrase { start: number; end: number; value: number; currency: boolean }
 
-function findAmounts(tokens: string[]): Phrase[] {
+export function findAmounts(tokens: string[]): Phrase[] {
   const out: Phrase[] = [];
   for (let i = 0; i < tokens.length; ) {
     if (!numberToken(tokens[i], tokens[i - 1])) { i++; continue; }
@@ -227,7 +227,7 @@ export function toPkr(text: string): string {
   return text.replace(/[₹₨]\s*/g, 'PKR ');
 }
 
-function tokenize(text: string): string[] {
+export function tokenize(text: string): string[] {
   return toPkr(text)
     .replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x06f0))
     .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660))

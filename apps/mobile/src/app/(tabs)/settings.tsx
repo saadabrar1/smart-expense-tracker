@@ -24,7 +24,7 @@ export default function SettingsScreen() {
 
   const alerts = s.alerts;
   const setAlert = (patch: Partial<Settings['alerts']>) => d.updateSettings({ alerts: { ...alerts, ...patch } });
-  const alertSwitch = (key: 'budget' | 'upcoming' | 'unusual' | 'goals', label: string) =>
+  const alertSwitch = (key: 'budget' | 'upcoming' | 'unusual' | 'goals' | 'udhaar', label: string) =>
     <AppSwitch label={label} value={alerts[key]} onValueChange={on => setAlert({ [key]: on })} />;
   const budgetCount = (s.budgets.total ? 1 : 0) + Object.keys(s.budgets.byCategory).length;
 
@@ -133,9 +133,19 @@ export default function SettingsScreen() {
         <Row icon={GLYPHS.refresh} fg={t.accent} bg={t.accentTint} label="Set up sources again" right={<Chevron />} onPress={() => router.push('/onboarding')} last />
       </Group>
 
-      <Group title="Money setup" footer={s.balance == null && alertBalance != null ? `Using ${pkr(alertBalance)} from your latest bank alert.` : 'Used to work out what is safe to spend until payday.'}>
-        <Row icon={GLYPHS.card} fg={t.accent} bg={t.accentTint} label="Current balance" sub="In your main account now"
-          right={<NumberField label="Current balance in rupees" prefix="Rs" value={s.balance} placeholder={alertBalance != null ? 'From alerts' : 'Not set'} onSave={n => d.updateSettings({ balance: n })} />} />
+      <Group title="Money setup" footer={
+        d.balance?.from === 'manual'
+          ? `Since you set it: ${pkr(d.balance.moneyIn)} came in, ${pkr(d.balance.moneyOut)} went out. Type a new amount any time to correct it.`
+          : d.balance?.from === 'alert'
+            ? `Started from ${pkr(d.balance.start)} in your latest bank alert, then updated with every transaction. Type your total to use that instead.`
+            : alertBalance != null ? `Using ${pkr(alertBalance)} from your latest bank alert.` : 'Set it once; it then goes down as you spend and up as money comes in.'
+      }>
+        <Row icon={GLYPHS.card} fg={t.accent} bg={t.accentTint} label="Current balance"
+          sub={d.balance ? 'Updates as you spend and receive' : 'All your money now'}
+          right={<NumberField label="Current balance in rupees" prefix="Rs"
+            value={d.balance ? Math.round(d.balance.balance) : s.balance}
+            placeholder={alertBalance != null ? 'From alerts' : 'Not set'}
+            onSave={n => d.updateSettings({ balance: n, balanceSetAt: n == null ? null : new Date().toISOString() })} />} />
         <Row icon={GLYPHS.calendar} fg={t.warn} bg={t.warnBg} label="Payday" sub={d.payday ? `Next: ${d.payday.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })}` : 'Day of the month'} last
           right={<NumberField label="Payday, day of month" value={s.paydayDay} placeholder="Not set" max={31} onSave={n => d.updateSettings({ paydayDay: n ? Math.round(n) || null : null })} />} />
       </Group>
@@ -170,6 +180,7 @@ export default function SettingsScreen() {
         ) : null}
         <Row icon={GLYPHS.search} fg={t.blue} bg={t.blueBg} label="Unusual expenses" sub="Far more than you usually pay" right={alertSwitch('unusual', 'Unusual expense alerts')} />
         <Row icon={GLYPHS.trendUp} fg={t.income} bg={t.accentTint} label="Goals" sub="Reached, or falling behind" right={alertSwitch('goals', 'Goal alerts')} />
+        <Row icon={GLYPHS.people} fg={t.accent} bg={t.accentTint} label="Udhaar due dates" sub="Money to get back, and repayments due" right={alertSwitch('udhaar', 'Udhaar reminders')} />
         <Row icon={GLYPHS.warning} fg={t.warn} bg={t.warnBg} label="Money may run out" sub="Before your next payday" right={sw('runout')} />
         <Row icon={GLYPHS.trendUp} fg={t.accent} bg={t.accentTint} label="Spending faster than usual" sub="This week above your 30-day average" right={sw('pace')} />
         <Row icon={GLYPHS.bars} fg={t.indigo} bg={t.indigoBg} label="A category jumps" sub="e.g. Clothing doubles in a week" right={sw('jump')} />

@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { DEFAULT_ALERT_PREFS, learnRule, type AlertPrefs, type Budgets, type Category, type Goal, type UserRules } from '@smart-expense/engine';
+import { DEFAULT_ALERT_PREFS, learnRule, type AlertPrefs, type Budgets, type Category, type Goal, type UdhaarEntry, type UserRules } from '@smart-expense/engine';
 import { EMPTY_STATE, type SyncState, type UnparsedAlert } from './gmail/sync.ts';
 import type { StoredTransaction } from './transactions.ts';
 
@@ -31,14 +31,25 @@ const K = {
   notified: 'set:notified:v1',
   /** The app has asked for notification permission once already. */
   notifAsked: 'set:notif-asked:v1',
+  /** Udhaar ledger: money lent to / borrowed from people and repayments. */
+  udhaar: 'set:udhaar:v1',
+  /** Udhaar entry id → fingerprint last synced (like cloudSynced, for udhaar_entries). */
+  udhaarSynced: 'set:udhaar-synced:v1',
+  /** Newest udhaar_entries updated_at pulled so far. */
+  udhaarPulledAt: 'set:udhaar-pulled-at:v1',
 };
 
 /** Cards the user can show or hide on Today. */
 export interface HomeCards { budget: boolean; upcoming: boolean; goals: boolean; summary: boolean; recent: boolean }
 
 export interface Settings {
-  /** Manual balance; null = use the latest balance seen in an alert */
+  /** Balance the user typed; null = start from the latest balance seen in an alert */
   balance: number | null;
+  /**
+   * When the user typed `balance` (ISO). The balance shown is that amount plus every money
+   * movement after it, so it goes down as they spend and up as money comes in.
+   */
+  balanceSetAt: string | null;
   /** Day of month salary arrives (1–31); null = unknown */
   paydayDay: number | null;
   warnings: { runout: boolean; pace: boolean; jump: boolean; daily: boolean };
@@ -59,6 +70,7 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   balance: null,
+  balanceSetAt: null,
   paydayDay: null,
   warnings: { runout: true, pace: true, jump: true, daily: false },
   onboarded: false,
@@ -195,6 +207,19 @@ export const store = {
   },
   loadCloudPulledAt: () => AsyncStorage.getItem(K.cloudPulledAt),
   saveCloudPulledAt: (iso: string) => AsyncStorage.setItem(K.cloudPulledAt, iso),
+
+  loadUdhaar: () => readJson<UdhaarEntry[]>(K.udhaar, []),
+  /** Read-modify-write of the udhaar ledger, one at a time. */
+  updateUdhaar: (fn: (prev: UdhaarEntry[]) => UdhaarEntry[]) =>
+    update<UdhaarEntry[], UdhaarEntry[]>(K.udhaar, [], prev => {
+      const next = fn(prev);
+      return { next, result: next };
+    }),
+  loadUdhaarSynced: () => readJson<Record<string, string>>(K.udhaarSynced, {}),
+  updateUdhaarSynced: (fn: (prev: Record<string, string>) => Record<string, string>) =>
+    update<Record<string, string>, void>(K.udhaarSynced, {}, prev => ({ next: fn(prev), result: undefined })),
+  loadUdhaarPulledAt: () => AsyncStorage.getItem(K.udhaarPulledAt),
+  saveUdhaarPulledAt: (iso: string) => AsyncStorage.setItem(K.udhaarPulledAt, iso),
 
   /** Merchant (normalised) → category, learned from the user's corrections. */
   loadUserRules: async (): Promise<UserRules> => new Map(await readJson<[string, Category][]>(K.rules, [])),

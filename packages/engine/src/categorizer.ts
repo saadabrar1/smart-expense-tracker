@@ -10,8 +10,18 @@ export const CATEGORIES = [
   'Food & Dining', 'Groceries', 'Clothing', 'Transport', 'Fuel', 'Bills & Utilities',
   'Mobile & Internet', 'Shopping', 'Health', 'Education', 'Entertainment', 'Rent',
   'Loans & EMI', 'Bank Charges', 'Transfers', 'Income', 'Cash Withdrawal', 'Other',
+  // Udhaar (personal IOUs): money lent to / repaid by someone, money borrowed from / repaid to someone.
+  'Lent', 'Borrowed',
 ] as const;
 export type Category = (typeof CATEGORIES)[number];
+
+/**
+ * Categories that are never spending or income: moving money between own accounts, and udhaar
+ * (lending, borrowing and their repayments). Transactions in them carry isTransfer = true, so every
+ * spending and income total leaves them out.
+ */
+export const NOT_COUNTED_CATEGORIES: ReadonlySet<string> = new Set<Category>(['Transfers', 'Lent', 'Borrowed']);
+export const isNotCounted = (category: string): boolean => NOT_COUNTED_CATEGORIES.has(category);
 
 /** Seed dictionary of common Pakistani merchants. Lowercase substring → category. */
 const MERCHANTS: Record<string, Category> = {

@@ -17,8 +17,9 @@ export default function TransactionDetail() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const { key } = useLocalSearchParams<{ key: string }>();
-  const { txs, settings, setCategory, deleteTransaction, showToast } = useAppData();
+  const { txs, settings, udhaar, setCategory, deleteTransaction, showToast } = useAppData();
   const tx = txs.find(x => x.key === key);
+  const linked = tx ? udhaar.find(e => e.txKey === tx.key) : undefined;
   const [always, setAlways] = useState(false);
   const [picking, setPicking] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -91,6 +92,14 @@ export default function TransactionDetail() {
           </Text>
         </View>
         <CapsuleButton label="Edit amount, date or name" kind="tinted" icon={GLYPHS.pencil} onPress={() => router.push({ pathname: '/add', params: { edit: tx.key } })} />
+        {linked ? (
+          <CapsuleButton label={`Udhaar with ${linked.person}`} kind="plain" icon={GLYPHS.people}
+            onPress={() => router.push({ pathname: '/person/[key]', params: { key: linked.person } })} />
+        ) : !tx.isTransfer ? (
+          // A loan sent by Raast, or money borrowed into the account: record it against the person.
+          <CapsuleButton label="Record as udhaar" kind="plain" icon={GLYPHS.people}
+            onPress={() => router.push({ pathname: '/udhaar-add', params: { txKey: tx.key } })} />
+        ) : null}
 
         {tx.breakdown ? (
           <View style={{ gap: 8 }}>

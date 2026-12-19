@@ -1,4 +1,4 @@
-import { personalAlerts, type Category, type PersonalAlert } from '@smart-expense/engine';
+import { personalAlerts, udhaarLedger, udhaarReminders, type Category, type PersonalAlert, type UdhaarEntry } from '@smart-expense/engine';
 import type { Settings } from './store.ts';
 import type { StoredTransaction } from './transactions.ts';
 
@@ -7,8 +7,9 @@ import type { StoredTransaction } from './transactions.ts';
  * Pure (no React Native imports) so it runs under node --test.
  */
 
-export function alertsFor(txs: StoredTransaction[], s: Settings, now: Date): PersonalAlert[] {
-  return personalAlerts(txs, { budgets: s.budgets, goals: s.goals, prefs: s.alerts, mutedPayees: s.mutedPayees }, now);
+export function alertsFor(txs: StoredTransaction[], s: Settings, now: Date, udhaar: UdhaarEntry[] = []): PersonalAlert[] {
+  const reminders = udhaar.length ? udhaarReminders(udhaarLedger(udhaar, now), now) : [];
+  return personalAlerts(txs, { budgets: s.budgets, goals: s.goals, prefs: s.alerts, mutedPayees: s.mutedPayees, udhaar: reminders }, now);
 }
 
 /** Alerts not yet sent as a phone notification. */
@@ -43,5 +44,6 @@ export function alertRoute(a: PersonalAlert): string {
     case 'goal': return '/goals';
     case 'unusual': return a.expense.key ? `/tx/${encodeURIComponent(a.expense.key)}` : '/activity';
     case 'upcoming': return '/';
+    case 'udhaar': return `/person/${encodeURIComponent(a.reminder.personKey)}`;
   }
 }

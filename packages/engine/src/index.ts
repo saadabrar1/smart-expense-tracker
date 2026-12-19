@@ -13,3 +13,5 @@ export * from './charges.ts';
 export * from './transfers.ts';
 export * from './voice.ts';
 export * from './personal.ts';
+export * from './udhaar.ts';
+export * from './balance.ts';

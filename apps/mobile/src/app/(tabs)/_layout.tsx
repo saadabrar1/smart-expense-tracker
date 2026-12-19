@@ -31,6 +31,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Today', tabBarIcon: icon(GLYPHS.home) }} />
       <Tabs.Screen name="activity" options={{ title: 'Activity', tabBarIcon: icon(GLYPHS.list) }} />
       <Tabs.Screen name="insights" options={{ title: 'Insights', tabBarIcon: icon(GLYPHS.chart) }} />
+      <Tabs.Screen name="people" options={{ title: 'People', tabBarIcon: icon(GLYPHS.people) }} />
       <Tabs.Screen name="settings" options={{ title: 'Settings', tabBarIcon: icon(GLYPHS.gear) }} />
     </Tabs>
   );

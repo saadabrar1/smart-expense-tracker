@@ -1,4 +1,4 @@
-import { categorize, type Category, type CategorizedTransaction, type Direction } from '@smart-expense/engine';
+import { categorize, isNotCounted, type Category, type CategorizedTransaction, type Direction } from '@smart-expense/engine';
 import type { UnparsedAlert } from '../gmail/sync.ts';
 
 /**
@@ -67,7 +67,7 @@ export function transactionFromFix(alert: UnparsedAlert, fix: ManualFix): Catego
     merchant: fix.merchant.trim() || null,
     balance: null,
     accountHint: null,
-    isTransfer: fix.category === 'Transfers',
+    isTransfer: isNotCounted(fix.category),
     occurredAt: new Date(alert.receivedAt),
     sender: alert.from,
     source: alert.source,

@@ -1,4 +1,4 @@
-import { combineCopies, dedupeKey, isSameTransaction, markOwnTransfers, pairOwnTransfers, type CategorizedTransaction } from '@smart-expense/engine';
+import { combineCopies, dedupeKey, isNotCounted, isSameTransaction, markOwnTransfers, pairOwnTransfers, type CategorizedTransaction } from '@smart-expense/engine';
 
 /** Pure helpers for persisting transactions (Dates ↔ JSON) and merging new ones without duplicates. */
 
@@ -21,10 +21,10 @@ export function fromStored(s: StoredTransaction): CategorizedTransaction {
  */
 function withTransferCategory(t: StoredTransaction): StoredTransaction {
   if (t.categorizedBy === 'user-rule') {
-    const isTransfer = t.category === 'Transfers';
+    const isTransfer = isNotCounted(t.category);
     return t.isTransfer === isTransfer ? t : { ...t, isTransfer };
   }
-  return t.isTransfer && t.category !== 'Transfers' ? { ...t, category: 'Transfers', categorizedBy: 'keyword' } : t;
+  return t.isTransfer && !isNotCounted(t.category) ? { ...t, category: 'Transfers', categorizedBy: 'keyword' } : t;
 }
 
 /** Two copies of one payment → one record; a category the user chose is kept over the richer copy's. */

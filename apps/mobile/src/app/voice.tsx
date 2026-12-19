@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { parseVoiceEntries, toPkr, type Category, type UserRules, type VoiceEntry } from '@smart-expense/engine';
+import { parseUdhaar, parseVoiceEntries, toPkr, UDHAAR_LABEL, type Category, type UserRules, type VoiceEntry } from '@smart-expense/engine';
 import { useAppData } from '../data/AppData';
 import { store } from '../store';
 import { CapsuleButton, CategoryTile, GLYPHS, Icon, Segmented, SheetHeader, TextButton } from '../ui/kit';
@@ -26,8 +26,8 @@ type Lang = 'en' | 'ur';
 /** Urdu speech comes back in Urdu script; typed Roman Urdu is understood too. */
 const LOCALE: Record<Lang, string> = { en: 'en-IN', ur: 'ur-PK' };
 const EXAMPLE: Record<Lang, string> = {
-  en: '“Spent 500 rupees on lunch”',
-  ur: '“500 rupay khane pe kharch kiye”',
+  en: '“Spent 500 rupees on lunch” or “I lent Ali 2000 till Friday”',
+  ur: '“500 rupay khane pe kharch kiye” ya “Ali se 5000 udhaar liye”',
 };
 /** Urdu letters: right-to-left text in the box. */
 const URDU_SCRIPT = /[\u0600-\u06ff]/;
@@ -48,7 +48,7 @@ function speechError(code: string): string {
 export default function VoiceEntry() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
-  const { addTransaction, showToast } = useAppData();
+  const { addTransaction, addUdhaar, showToast } = useAppData();
   const [lang, setLang] = useState<Lang>('en');
   const [text, setText] = useState('');
   const [listening, setListening] = useState(false);
@@ -103,6 +103,28 @@ export default function VoiceEntry() {
     [text, rules, removed],
   );
   const now = new Date();
+  // Lending or borrowing ("Ali se 5000 udhaar liye") is udhaar, not an expense: one card for it.
+  const udhaar = useMemo(() => (text.trim() ? parseUdhaar(text) : null), [text]);
+  const udhaarReady = !!udhaar && udhaar.amount != null && !!udhaar.person;
+  const saveUdhaar = async () => {
+    if (!udhaar || !udhaarReady || saving) return;
+    setSaving(true);
+    try {
+      const date = udhaar.daysAgo ? new Date(now.getTime() - udhaar.daysAgo * DAY) : undefined;
+      await addUdhaar({ person: udhaar.person!, kind: udhaar.kind, amount: udhaar.amount!, dueOn: udhaar.dueOn, date, source: 'voice' });
+      showToast(`${UDHAAR_LABEL[udhaar.kind]} ${pkrExact(udhaar.amount!)} · ${udhaar.person}`);
+      router.back();
+    } finally {
+      setSaving(false);
+    }
+  };
+  const editUdhaar = () => {
+    if (!udhaar) return;
+    router.replace({
+      pathname: '/udhaar-add',
+      params: { kind: udhaar.kind, person: udhaar.person ?? '', amount: udhaar.amount != null ? String(udhaar.amount) : '', dueOn: udhaar.dueOn ?? '', days: String(udhaar.daysAgo), source: 'voice' },
+    });
+  };
   const nameOf = (e: VoiceEntry) => e.description || styleFor(e.category).short;
   const missing = entries.filter(({ e }) => e.amount == null).length;
   const single = entries.length === 1 ? entries[0].e : null;
@@ -184,12 +206,32 @@ export default function VoiceEntry() {
           style={{ minHeight: 64, paddingHorizontal: 14, paddingVertical: 12, borderRadius: RADIUS.control, backgroundColor: t.fill, fontSize: 17, color: t.label, textAlign: URDU_SCRIPT.test(text) ? 'right' : 'left', textAlignVertical: 'top' }}
         />
 
-        {entries.length ? (
+        {udhaar ? (
+          <>
+            <Text accessibilityRole="header" style={[overline, { fontSize: 12, color: t.sec, paddingHorizontal: 4 }]}>Check before saving · Udhaar</Text>
+            <View style={{ borderRadius: RADIUS.card, backgroundColor: t.card, overflow: 'hidden' }}>
+              {row('Type', UDHAAR_LABEL[udhaar.kind])}
+              {row('Person', udhaar.person
+                ? udhaar.person
+                : <Text style={{ fontSize: 16, fontWeight: '600', color: t.danger }}>Not heard, tap Edit</Text>)}
+              {row('Amount', udhaar.amount != null
+                ? <Text style={{ fontSize: 20, fontWeight: '700', color: t.heading }}>{pkrExact(udhaar.amount)}</Text>
+                : <Text style={{ fontSize: 16, fontWeight: '600', color: t.danger }}>Not heard, tap Edit</Text>)}
+              {udhaar.kind === 'lent' || udhaar.kind === 'borrowed'
+                ? row('Pay back by', udhaar.dueOn
+                  ? new Date(`${udhaar.dueOn}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
+                  : 'No date', true)
+                : row('Date', dayLabel(new Date(startOfDay(now).getTime() - udhaar.daysAgo * DAY), now), true)}
+            </View>
+            <Text style={{ fontSize: 13, color: t.sec, lineHeight: 18, paddingHorizontal: 4 }}>Udhaar is kept in People. It is never counted as spending or income.</Text>
+          </>
+        ) : null}
+        {!udhaar && entries.length ? (
           <Text accessibilityRole="header" style={[overline, { fontSize: 12, color: t.sec, paddingHorizontal: 4 }]}>
             {entries.length > 1 ? `Check before saving · ${entries.length} entries` : 'Check before saving'}
           </Text>
         ) : null}
-        {entries.map(({ e, i }, n) => {
+        {(udhaar ? [] : entries).map(({ e, i }, n) => {
           const income = e.direction === 'credit';
           return (
             <View key={i} accessibilityLabel={entries.length > 1 ? `Entry ${n + 1}` : undefined} style={{ borderRadius: RADIUS.card, backgroundColor: t.card, overflow: 'hidden' }}>
@@ -218,6 +260,12 @@ export default function VoiceEntry() {
           Your phone’s speech service turns speech into text. Nothing is saved until you tap Save.
         </Text>
       </ScrollView>
+      {udhaar ? (
+        <View style={{ gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }}>
+          <CapsuleButton label="Save udhaar" onPress={saveUdhaar} disabled={!udhaarReady || saving} />
+          <CapsuleButton label="Edit details" kind="plain" onPress={editUdhaar} />
+        </View>
+      ) : (
       <View style={{ gap: 8, paddingHorizontal: 16, paddingTop: 8, paddingBottom: insets.bottom + 10 }}>
         {missing && entries.length > 1 ? (
           <Text style={{ fontSize: 14, color: t.danger, textAlign: 'center' }}>Add the missing amount with Edit, or remove that entry.</Text>
@@ -228,6 +276,7 @@ export default function VoiceEntry() {
         />
         {entries.length <= 1 ? <CapsuleButton label="Edit details" kind="plain" onPress={() => single && edit(single, entries[0].i)} disabled={!single} /> : null}
       </View>
+      )}
     </View>
   );
 }

@@ -52,6 +52,7 @@ export const GLYPHS = {
   info2: 'M12 11v6M12 7h.01M12 21a9 9 0 100-18 9 9 0 000 18z',
   refresh: 'M20 12a8 8 0 11-2.3-5.7M20 4v5h-5',
   user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-4 3.6-6.5 8-6.5s8 2.5 8 6.5',
+  people: 'M9 11a3.5 3.5 0 100-7 3.5 3.5 0 000 7zM2.5 20c0-3.3 2.9-6 6.5-6s6.5 2.7 6.5 6M16 4.3a3.5 3.5 0 010 6.4M18 14.4c2.1.8 3.5 2.9 3.5 5.6',
   lock: 'M6 11h12a1 1 0 011 1v8a1 1 0 01-1 1H6a1 1 0 01-1-1v-8a1 1 0 011-1zM8 11V8a4 4 0 018 0v3',
   eye: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
   eyeOff: 'M3 3l18 18M10.6 5.1A10 10 0 0112 5c6.4 0 10 7 10 7a17 17 0 01-3.2 4.1M6.6 6.6A17 17 0 002 12s3.6 7 10 7a9.7 9.7 0 005.4-1.6M9.9 9.9a3 3 0 004.2 4.2',
@@ -330,7 +331,9 @@ export function categoryFg(s: CategoryStyle, t: Theme): string {
 }
 
 /** How a transfer between own accounts shows in lists: the move isn't counted, its fee/tax is. */
-export function transferNote(tx: Pick<StoredTransaction, 'direction' | 'amount' | 'isTransfer' | 'breakdown'>, short = false): string {
+export function transferNote(tx: Pick<StoredTransaction, 'direction' | 'amount' | 'isTransfer' | 'breakdown'> & { category?: string }, short = false): string {
+  // Udhaar (lent / borrowed and repayments): a balance with a person, never spending or income.
+  if (tx.category === 'Lent' || tx.category === 'Borrowed') return short ? 'Udhaar' : 'Udhaar, not counted';
   const fee = countedSpend(tx);
   if (fee > 0) return `Transfer · ${pkr(fee)} fee${short ? '' : ' counted'}`;
   return short ? 'Transfer' : 'Transfer, not counted';

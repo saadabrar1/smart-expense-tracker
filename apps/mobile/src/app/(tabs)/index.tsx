@@ -24,7 +24,7 @@ function whenLabel(d: Date, now: Date): string {
 
 export default function Today() {
   const t = useTheme();
-  const { txs, unparsed, insight, alerts, settings, updateSettings, showToast } = useAppData();
+  const { txs, unparsed, insight, alerts, settings, updateSettings, showToast, balance, udhaarTotals: udhaar, udhaarDueBeforePayday } = useAppData();
   const now = new Date();
   const today0 = startOfDay(now).getTime();
   const spentToday = txs
@@ -105,6 +105,25 @@ export default function Today() {
             </View>
           ) : null}
         </View>
+        {/* The balance now: it goes down as you spend and up as money comes in. */}
+        {balance ? (
+          <Pressable accessibilityRole="button" accessibilityLabel={`Balance ${pkr(balance.balance)}`} onPress={() => router.push('/settings')}
+            style={({ pressed }) => ({
+              flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12, minHeight: 48, paddingHorizontal: 20,
+              borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.22)', backgroundColor: pressed ? 'rgba(255,255,255,0.08)' : 'transparent',
+            })}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              <Icon d={GLYPHS.wallet} size={18} color={ON_HERO} />
+              <Text style={{ color: ON_HERO, fontSize: 15, fontWeight: '500' }}>Balance</Text>
+            </View>
+            <Text style={{ color: '#FFFFFF', fontSize: 17, fontWeight: '700' }}>{pkr(balance.balance)}</Text>
+          </Pressable>
+        ) : null}
+        {safe != null && udhaarDueBeforePayday > 0 ? (
+          <Text style={{ color: ON_HERO, fontSize: 13, paddingHorizontal: 20, paddingBottom: 12 }}>
+            {pkr(udhaarDueBeforePayday)} kept aside for udhaar you repay before payday
+          </Text>
+        ) : null}
         {/* A quiet footer link, so setup never outweighs the number above it. It can be closed for good. */}
         {safe == null && !settings.budgetHintHidden ? (
           <View style={{ flexDirection: 'row', alignItems: 'center', borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: 'rgba(255,255,255,0.22)' }}>
@@ -135,13 +154,32 @@ export default function Today() {
           backgroundColor: pressed ? t.fill : t.card,
         })}>
           <IconTile
-            d={topAlert.kind === 'upcoming' ? GLYPHS.calendar : topAlert.kind === 'goal' ? GLYPHS.trendUp : topAlert.kind === 'unusual' ? GLYPHS.search : GLYPHS.wallet}
+            d={topAlert.kind === 'upcoming' ? GLYPHS.calendar : topAlert.kind === 'goal' ? GLYPHS.trendUp : topAlert.kind === 'unusual' ? GLYPHS.search : topAlert.kind === 'udhaar' ? GLYPHS.people : GLYPHS.wallet}
             fg={topAlert.kind === 'budget' && topAlert.budget.state === 'over' ? t.danger : t.warn}
             bg={topAlert.kind === 'budget' && topAlert.budget.state === 'over' ? t.dangerBg : t.warnBg} size={40} />
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '600', color: t.label }}>{describeAlert(topAlert).title}</Text>
             <Text style={[type.footnote, { color: t.sec, lineHeight: 18 }]}>
               {describeAlert(topAlert).body}{alerts.length > 1 ? ` · ${alerts.length - 1} more alert${alerts.length === 2 ? '' : 's'} below` : ''}
+            </Text>
+          </View>
+          <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.5} />
+        </Pressable>
+      ) : null}
+
+      {/* Udhaar at a glance: who owes you, whom you owe. */}
+      {udhaar.open > 0 ? (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Udhaar: you'll get ${pkr(udhaar.owedToMe)}, you owe ${pkr(udhaar.iOwe)}`}
+          onPress={() => router.push('/people')} style={({ pressed }) => ({
+            flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, borderRadius: RADIUS.card, borderWidth: 1, borderColor: t.cardEdge,
+            backgroundColor: pressed ? t.fill : t.card,
+          })}>
+          <IconTile d={GLYPHS.people} fg={t.accent} bg={t.accentTint} size={40} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ fontSize: 16, fontWeight: '600', color: t.label }}>Udhaar</Text>
+            <Text style={[type.footnote, { color: t.sec }]}>
+              {udhaar.owedToMe ? `You'll get ${pkr(udhaar.owedToMe)}` : ''}{udhaar.owedToMe && udhaar.iOwe ? ' · ' : ''}{udhaar.iOwe ? `You owe ${pkr(udhaar.iOwe)}` : ''}
+              {udhaar.overdueIn || udhaar.overdueOut ? ' · overdue' : ''}
             </Text>
           </View>
           <Icon d={GLYPHS.chevron} size={16} color={t.sec} strokeWidth={2.5} />

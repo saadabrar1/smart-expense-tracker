@@ -3,8 +3,13 @@ import { AppState } from 'react-native';
 import * as Linking from 'expo-linking';
 import type { Session } from '@supabase/supabase-js';
 import {
-  computeInsight, learnRule, type Category, type CategorizedTransaction, type Direction, type PersonalAlert, type SpendingInsight,
+  computeInsight, learnRule, isNotCounted, dueBy, runningBalance, newUdhaarId, settleUpEntry, udhaarLedger, udhaarTotals,
+  type Category, type CategorizedTransaction, type Direction, type PersonalAlert, type SpendingInsight,
+  type PersonLedger, type RunningBalance, type UdhaarEntry, type UdhaarKind, type UdhaarTotals,
 } from '@smart-expense/engine';
+import { applyLinks, unlink, withMatchedRepayments } from '../udhaar';
+
+const isUdhaarCategory = (c: string) => c === 'Lent' || c === 'Borrowed';
 import { alertsFor } from '../personal';
 import { askIfNeverAsked, sendNewAlerts, syncDailySummary } from '../alerts/notify';
 import { store, ruleKey, DEFAULT_SETTINGS, type Settings } from '../store';
@@ -83,6 +88,30 @@ interface AppDataValue {
   clearAll(): Promise<void>;
   /** Permanently deletes the account and everything synced to it, then clears this phone. */
   deleteAccount(): Promise<AuthResult>;
+  /** The balance now: typed (or latest alert) plus every money movement since; null if unknown. */
+  balance: RunningBalance | null;
+  /** Udhaar: every entry, and per person (most urgent first). */
+  udhaar: UdhaarEntry[];
+  people: PersonLedger[];
+  udhaarTotals: UdhaarTotals;
+  /** Repayments I owe that are due by payday (taken off safe-to-spend). */
+  udhaarDueBeforePayday: number;
+  addUdhaar(input: NewUdhaar): Promise<UdhaarEntry>;
+  deleteUdhaarEntry(id: string): Promise<void>;
+  setUdhaarDue(id: string, dueOn: string | null): Promise<void>;
+  settleUp(personKey: string): Promise<void>;
+}
+
+export interface NewUdhaar {
+  person: string;
+  kind: UdhaarKind;
+  amount: number;
+  dueOn: string | null;
+  note?: string | null;
+  date?: Date;
+  source: UdhaarEntry['source'];
+  /** The transaction this entry stands for (a loan sent or a repayment received by bank). */
+  txKey?: string | null;
 }
 
 const Ctx = createContext<AppDataValue | null>(null);
@@ -108,6 +137,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   const [notifAccess, setNotifAccess] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [udhaar, setUdhaar] = useState<UdhaarEntry[]>([]);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const showToast = useCallback((msg: string) => {
@@ -117,11 +147,26 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const loadLocal = useCallback(async () => {
-    const [t, u, s] = await Promise.all([store.loadTransactions(), store.loadUnparsed(), store.loadSettings()]);
+    const [t0, u, s, ud0] = await Promise.all([store.loadTransactions(), store.loadUnparsed(), store.loadSettings(), store.loadUdhaar()]);
+    // Repayments that came in by bank (money from someone who owes you, money to someone you owe):
+    // recorded against their udhaar, and their transactions taken out of spending and income.
+    const m = withMatchedRepayments(t0, ud0, new Date());
+    let t = t0;
+    let ud = ud0;
+    if (m.found.length) {
+      ud = await store.updateUdhaar(prev => [...prev, ...m.found.filter(f => !prev.some(p => p.id === f.id))]);
+      await store.updateTransactions(prev => applyLinks(prev, ud));
+      t = applyLinks(t0, ud);
+      const f = m.found[0];
+      showToast(m.found.length === 1
+        ? `${f.kind === 'repaid-to-me' ? `${f.person} paid you back` : `Repaid ${f.person}`} Rs ${Math.round(f.amount).toLocaleString('en-US')}`
+        : `${m.found.length} udhaar repayments recorded`);
+    }
     setTxs(t);
     setUnparsed(u);
     setSettings(s);
-  }, []);
+    setUdhaar(ud);
+  }, [showToast]);
 
   // Cloud sync: one at a time; a request while one runs queues exactly one more.
   const syncRunning = useRef(false);
@@ -252,11 +297,33 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
   }, [reload, refreshNotifications, syncGmail, scheduleSync]);
 
   const payday = useMemo(() => nextPayday(settings.paydayDay, new Date()), [settings.paydayDay]);
+  const people = useMemo(() => udhaarLedger(udhaar, new Date()), [udhaar]);
+  const totals = useMemo(() => udhaarTotals(people), [people]);
+  // Udhaar is never spending, but repayments promised before payday aren't free to spend.
+  const udhaarDueBeforePayday = useMemo(() => (payday ? dueBy(people, payday).out : 0), [people, payday]);
+  // The balance now: the typed one (or the latest alert's) plus everything that moved since.
+  const balance = useMemo(() => runningBalance(
+    txs.map(fromStored),
+    settings.balance != null ? { amount: settings.balance, at: settings.balanceSetAt ?? new Date() } : null,
+    udhaar,
+  ), [txs, settings.balance, settings.balanceSetAt, udhaar]);
+  // A balance typed before this was tracked: start counting from now.
+  useEffect(() => {
+    if (ready && settings.balance != null && !settings.balanceSetAt) {
+      store.updateSettings({ balanceSetAt: new Date().toISOString() }).then(setSettings);
+    }
+  }, [ready, settings.balance, settings.balanceSetAt]);
   const insight = useMemo(
-    () => (txs.length ? computeInsight(txs.map(fromStored), { now: new Date(), balance: settings.balance, nextIncomeOn: payday }) : null),
-    [txs, settings.balance, payday],
+    () => {
+      if (!txs.length) return null;
+      const now = new Date();
+      return computeInsight(txs.map(fromStored), {
+        now, balance: balance?.balance ?? null, balanceAsOf: balance ? now : null, nextIncomeOn: payday, committed: udhaarDueBeforePayday,
+      });
+    },
+    [txs, balance, payday, udhaarDueBeforePayday],
   );
-  const alerts = useMemo(() => alertsFor(txs, settings, new Date()), [txs, settings]);
+  const alerts = useMemo(() => alertsFor(txs, settings, new Date(), udhaar), [txs, settings, udhaar]);
 
   // Bumped whenever the app returns to the foreground, so a notification permission
   // granted in the system dialog or in phone settings takes effect straight away.
@@ -285,6 +352,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
     ready: ready && authReady, session, accountName, txs, unparsed, settings, insight, alerts, payday, gmailEmail, syncing, toast,
     notifAvailable: NotificationCapture.isAvailable, notifAccess,
     showToast, reload, syncGmail,
+    udhaar, people, udhaarTotals: totals, udhaarDueBeforePayday, balance,
 
     async signIn(email, password) {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
@@ -354,7 +422,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         ? transactionFromFix(alert, input)
         : {
           amount: input.amount, currency: 'PKR', direction: input.direction, merchant: input.merchant.trim() || null,
-          balance: null, accountHint: null, isTransfer: input.category === 'Transfers', occurredAt: input.occurredAt ?? new Date(),
+          balance: null, accountHint: null, isTransfer: isNotCounted(input.category), occurredAt: input.occurredAt ?? new Date(),
           sender: 'manual', source: 'manual', parsedBy: 'manual', confidence: 1,
           category: input.direction === 'credit' ? 'Income' : input.category, categorizedBy: 'user-rule',
         };
@@ -372,7 +440,7 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       const merchant = target?.merchant?.trim().toLowerCase();
       await store.updateTransactions(prev => prev.map(t => {
         const sameMerchant = always && merchant && t.merchant?.trim().toLowerCase() === merchant && t.direction === 'debit';
-        return t.key === key || sameMerchant ? { ...t, category, categorizedBy: 'user-rule', isTransfer: category === 'Transfers' } : t;
+        return t.key === key || sameMerchant ? { ...t, category, categorizedBy: 'user-rule', isTransfer: isNotCounted(category) } : t;
       }));
       if (always && target?.merchant) {
         await rememberRule(target.merchant, category, target.source === 'email');
@@ -385,8 +453,9 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
         ...t, amount: e.amount, direction: e.direction, merchant: e.merchant.trim() || null,
         // A new amount no longer matches the itemised tax/fees.
         breakdown: e.amount === t.amount ? t.breakdown : null,
-        category: e.direction === 'credit' ? 'Income' : e.category, categorizedBy: 'user-rule',
-        isTransfer: e.direction === 'debit' && e.category === 'Transfers',
+        // Udhaar (Lent / Borrowed) keeps its category either way; other money in is income.
+        category: e.direction === 'credit' && !isUdhaarCategory(e.category) ? 'Income' : e.category, categorizedBy: 'user-rule',
+        isTransfer: isUdhaarCategory(e.category) || (e.direction === 'debit' && e.category === 'Transfers'),
         occurredAt: (e.occurredAt ?? new Date(t.occurredAt)).toISOString(),
       }));
       await reload();
@@ -428,6 +497,51 @@ export function AppDataProvider({ children }: { children: ReactNode }) {
       await store.clearAll();
       setGmailEmail(null);
       await reload();
+    },
+
+    async addUdhaar(input) {
+      const linkedTx = input.txKey ? txs.find(t => t.key === input.txKey) : undefined;
+      const entry: UdhaarEntry = {
+        id: newUdhaarId(),
+        person: input.person.trim(),
+        kind: input.kind,
+        amount: input.amount,
+        date: (input.date ?? (linkedTx ? new Date(linkedTx.occurredAt) : new Date())).toISOString(),
+        dueOn: input.kind === 'lent' || input.kind === 'borrowed' ? input.dueOn : null,
+        note: input.note?.trim() || null,
+        source: input.source,
+        txKey: input.txKey ?? null,
+        // From a Gmail transaction: stays on the phone like the transaction.
+        ...(linkedTx?.source === 'email' ? { phoneOnly: true } : {}),
+      };
+      const all = await store.updateUdhaar(prev => [...prev, entry]);
+      if (entry.txKey) await store.updateTransactions(prev => applyLinks(prev, all));
+      await reload();
+      return entry;
+    },
+
+    async deleteUdhaarEntry(id) {
+      const gone = udhaar.find(e => e.id === id);
+      await store.updateUdhaar(prev => prev.filter(e => e.id !== id));
+      if (gone?.txKey) {
+        const rules = await store.loadUserRules();
+        await store.updateTransactions(prev => prev.map(t => (t.key === gone.txKey ? unlink(t, rules) : t)));
+      }
+      await reload();
+    },
+
+    async setUdhaarDue(id, dueOn) {
+      await store.updateUdhaar(prev => prev.map(e => (e.id === id && (e.kind === 'lent' || e.kind === 'borrowed') ? { ...e, dueOn } : e)));
+      await reload();
+    },
+
+    async settleUp(personKey) {
+      const p = people.find(x => x.key === personKey);
+      const entry = p && settleUpEntry(p, new Date());
+      if (!entry) return;
+      await store.updateUdhaar(prev => [...prev, entry]);
+      await reload();
+      showToast(`Settled up with ${p!.name}`);
     },
   };
 
